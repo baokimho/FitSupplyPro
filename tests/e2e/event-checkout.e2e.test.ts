@@ -274,7 +274,8 @@ describe("event-driven HTTP checkout", () => {
     execFileSync("docker", [...compose, "stop", "rabbitmq-test"], { stdio: "pipe" });
     let order: z.infer<typeof orderSchema>;
     let killed = false;
-    const started = execFileSync("docker", ["inspect", "--format", "{{.State.StartedAt}}", "fitsupply-stack-order-service-test"], { encoding: "utf8" });
+    const containerId = execFileSync("docker", [...compose, "ps", "-q", "order-service"], { encoding: "utf8", timeout: 10000 }).trim();
+    const started = execFileSync("docker", ["inspect", "--format", "{{.State.StartedAt}}", containerId], { encoding: "utf8" });
     try {
       order = orderSchema.parse(await json("POST", "/order/orders", customer.accessToken, {
         items: [{ productId, quantity: 3 }], delivery: {
@@ -293,7 +294,7 @@ describe("event-driven HTTP checkout", () => {
       if (killed) execFileSync("docker", [...compose, "start", "--wait", "--wait-timeout", "60", "order-service"], { stdio: "pipe" });
       await openAudit();
     }
-    expect(execFileSync("docker", ["inspect", "--format", "{{.State.StartedAt}}", "fitsupply-stack-order-service-test"], { encoding: "utf8" })).not.toBe(started);
+    expect(execFileSync("docker", ["inspect", "--format", "{{.State.StartedAt}}", containerId], { encoding: "utf8" })).not.toBe(started);
     await vi.waitFor(async () => {
       expect(saga(order.id).state).toBe("COMPLETED");
       expect(scalar("order_test_db", `SELECT count(*) FROM "OutboxEvent" WHERE "payload"::jsonb->>'eventType'='order.created' AND "payload"::jsonb->'data'->>'orderId'='${order.id}' AND "publishedAt" IS NOT NULL`)).toBe(1);

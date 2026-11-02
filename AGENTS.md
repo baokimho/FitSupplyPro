@@ -104,8 +104,15 @@ Root and workspace test commands use the same discovery matrix. Fast tests requi
 
 ### Docker
 
-- `docker compose config`
-- `docker compose up --build`
+- `docker compose --env-file .env.compose config`
+- `docker compose --env-file .env.compose up -d --build --wait --wait-timeout 180`
+- `docker compose --env-file .env.compose -f docker-compose.yml -f docker-compose.dev.yml up --build`
+- `npm run test:docker` (owns only disposable `fitsupply-docker-check` resources)
+
+Root Dockerfile owns all service builds. `runtime` has no migration/compiler tools;
+one-shot `migration` jobs own `migrate deploy`. Never restore startup migrations
+or seeds in application replicas. No host `node_modules` or generated clients
+may enter builds. Production-like Compose has no internal host ports.
 
 Use Docker-backed flow checks for cross-service changes.
 

@@ -2,6 +2,44 @@
 
 Root and workspace test commands use the same discovery matrix. Shared package builds first; fast unit/local-HTTP tests run without PostgreSQL/RabbitMQ, infrastructure tests use disposable resources, and E2E runs separately. See [Phase 16 strategy](docs/phase16-testing-strategy.md) for guarantee ownership and intentional limits.
 
+## Phase 20 verification (2026-11-02)
+
+Architecture and exact lifecycle commands: [Docker hardening](docs/phase20-docker-hardening.md#10-verification).
+Continuation resumed existing implementation after host C: exhaustion. Docker
+29.8.0 and approximately 72 GiB free confirmed before testing. No repeated
+`ENOSPC` or Docker API 500 errors; no development database/volume reset.
+
+| Command | Result |
+| --- | --- |
+| `npm run test:integration -- --seed 20020` | 349 passed; all eight schema drift/deployment checks passed |
+| `npm run test:docker` | Main production-like Compose passed cold startup, eight completed migration jobs, nine healthy UID 1000 Node PID 1 runtimes, runtime-content/security checks, HTTP/correlation/metrics, app/Gateway/DB/broker recovery, live readiness, persistent duplicate messaging and bounded SIGTERM stop |
+| `npm run test:e2e -- --seed 20020` | 19 passed: 11 sync, 5 async success, 3 async decline, all against production runtime target |
+| `npm exec -- tsc --noEmit --strict --skipLibCheck --target ES2023 --module NodeNext --moduleResolution NodeNext --esModuleInterop --types node tests/e2e/purchase-lifecycle.e2e.test.ts tests/e2e/event-checkout.e2e.test.ts` | Passed after E2E fixture edits |
+| `npm exec -- eslint tests/e2e/purchase-lifecycle.e2e.test.ts tests/e2e/event-checkout.e2e.test.ts` | Passed after E2E fixture edits |
+| `git diff --check` / `node --check docker/verify.mjs` | Passed |
+
+Prior Phase 20 verification retained: `npm run test:unit -- --seed 20020` passed
+888 Vitest cases plus 9 native runner checks; typecheck, lint, host build,
+uncached image builds and production/development/test Compose validation passed.
+Only affected runtime/E2E checks were repeated after fixes.
+
+Runtime inspection caught npm retaining locked `devOptional` compiler/CLI tools.
+Production install now omits both dev and optional packages; build/migration
+tooling is unchanged. Compiler/CLI absence verified in all nine runtime images.
+First E2E run exposed removed fixed container names in two crash fixtures; tests
+now resolve Compose IDs while preserving actual SIGKILL/restart-time and durable
+single-effect assertions. No application behavior, retry budget or test timeout
+changed. Recovery assertions also query every live `/ready` endpoint instead of
+relying solely on cached Docker health.
+
+PostgreSQL/RabbitMQ container recreation retained persisted user and queued
+messages; duplicate fact produced one SENT delivery/fake-provider receipt.
+All nine applications logged SIGTERM/resource closure/shutdown completion and
+exited 0 during HTTP activity, without SIGKILL/OOM/timeout, even with unavailable
+OTLP exporter. Existing integration checks also proved accepted HTTP response
+drain and unsettled RabbitMQ redelivery. All disposable projects were torn down.
+No Phase 21 CI or deployment work started.
+
 ## Phase 19 verification (2026-10-30)
 
 Architecture/audit: [Shipping service](docs/phase19-shipping-service.md). Phase 18

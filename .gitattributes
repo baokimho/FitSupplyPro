@@ -1,0 +1,4 @@
+# Mounted PostgreSQL initialization scripts must execute on fresh Windows clones.
+docker/**/*.sh text eol=lf
+Dockerfile text eol=lf
+.dockerignore text eol=lf

@@ -454,7 +454,8 @@ describe("cross-service purchase lifecycle through api-gateway", () => {
     await requestJson("PATCH", `/order/orders/${order.id}/confirm`, { token: adminSession.accessToken });
     const shipment = await requestJson<{ id: string }>("POST", "/shipping/shipments", { token: adminSession.accessToken, body: { orderId: order.id } });
     await requestJson("PATCH", `/order/orders/${order.id}/process`, { token: adminSession.accessToken });
-    const startedAt = execFileSync("docker", ["inspect", "--format", "{{.State.StartedAt}}", "fitsupply-stack-shipping-service-test"], { encoding: "utf8", timeout: 10000 });
+    const containerId = execFileSync("docker", [...compose, "ps", "-q", "shipping-service"], { encoding: "utf8", timeout: 10000 }).trim();
+    const startedAt = execFileSync("docker", ["inspect", "--format", "{{.State.StartedAt}}", containerId], { encoding: "utf8", timeout: 10000 });
     let sourceEventId = "";
     execFileSync("docker", [...compose, "stop", "rabbitmq-test"], { timeout: 20000, stdio: "pipe" });
     try {
@@ -466,7 +467,7 @@ describe("cross-service purchase lifecycle through api-gateway", () => {
       execFileSync("docker", [...compose, "start", "--wait", "--wait-timeout", "30", "rabbitmq-test"], { timeout: 40000, stdio: "pipe" });
       execFileSync("docker", [...compose, "start", "--wait", "--wait-timeout", "30", "shipping-service"], { timeout: 40000, stdio: "pipe" });
     }
-    expect(execFileSync("docker", ["inspect", "--format", "{{.State.StartedAt}}", "fitsupply-stack-shipping-service-test"], { encoding: "utf8", timeout: 10000 })).not.toBe(startedAt);
+    expect(execFileSync("docker", ["inspect", "--format", "{{.State.StartedAt}}", containerId], { encoding: "utf8", timeout: 10000 })).not.toBe(startedAt);
     await requestJson("PATCH", `/shipping/shipments/${shipment.id}/status`, { token: adminSession.accessToken, body: { status: "SHIPPED", trackingNumber: suffix } });
     expect(sql("shipping_test_db", `SELECT count(*) FROM "OutboxEvent" WHERE "payload"::jsonb->'data'->>'shipmentId'='${shipment.id}'`)).toBe("1");
     await vi.waitFor(() => {

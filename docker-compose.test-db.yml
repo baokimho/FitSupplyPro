@@ -1,6 +1,6 @@
 services:
   rabbitmq-test:
-    image: rabbitmq:4.3.5-management-alpine
+    image: rabbitmq:4.3.5-management-alpine@sha256:b3b8b7f95f5382a19f9ea33540e604f30aad081d37ad9aba72255135765373a1
     container_name: fitsupply-rabbitmq-test
     hostname: fitsupply-rabbitmq-test
     environment:
@@ -16,7 +16,7 @@ services:
       start_period: 15s
 
   postgres-test:
-    image: postgres:16-alpine
+    image: postgres:16-alpine@sha256:0cefaabd882e42bcb2a2f3dc56d3ce4770560ba62fd7f197f1a2e008fd5731ab
     container_name: fitsupply-postgres-test
     environment:
       POSTGRES_DB: fitsupply_test
@@ -36,7 +36,7 @@ services:
       - postgres_test_data:/var/lib/postgresql/data
       - ./docker/postgres-test/init-test-dbs.sql:/docker-entrypoint-initdb.d/init-test-dbs.sql:ro
     ports:
-      - "55433:5432"
+      - "127.0.0.1:55433:5432"
 
 volumes:
   postgres_test_data:

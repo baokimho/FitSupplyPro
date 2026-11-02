@@ -2,7 +2,7 @@
 
 Backend-only TypeScript microservices portfolio for a fitness commerce purchase flow.
 
-Status: Phase 19 Shipping hardening adds serialized fulfillment transitions, pinned manual tracking and transactional notification events. Phase 18 Cart concurrency/replay and Phase 17 outbound notifications remain intact. Synchronous checkout remains default; async checkout remains opt-in. Frontend and fitness/nutrition product areas are not implemented yet. See [Shipping service](docs/phase19-shipping-service.md), [Cart service](docs/phase18-cart-service.md), [Notification service](docs/phase17-notification-service.md), [testing strategy](docs/phase16-testing-strategy.md), [observability](docs/phase15-observability.md), [Payment domain](docs/phase4-payment-domain.md) and [Order domain](docs/phase3-order-domain.md) for operating and ownership contracts.
+Status: Phase 20 Docker hardening introduces locked multi-stage builds, non-root compiled runtimes, explicit migration jobs and readiness-gated production-like Compose. Phase 1–19 business/reliability guarantees remain intact; synchronous checkout stays default and async checkout stays opt-in. Frontend and fitness/nutrition product areas are not implemented. See [Docker deployment and development](docs/phase20-docker-hardening.md), [Shipping](docs/phase19-shipping-service.md), [Cart](docs/phase18-cart-service.md), [Notification](docs/phase17-notification-service.md), [testing](docs/phase16-testing-strategy.md) and [observability](docs/phase15-observability.md).
 
 ## Services
 
@@ -177,6 +177,7 @@ npm run lint
 npm run test:unit
 npm run test:integration
 npm run test:e2e
+npm run test:docker
 npm run build
 ```
 
@@ -199,11 +200,22 @@ Install dependencies first:
 npm install
 ```
 
-Run all services with Docker Compose:
+Copy `.env.compose.example` to `.env.compose`, fill credentials and Auth key values,
+then run production-like Compose (compiled images, no source mounts):
 
 ```bash
-docker compose up --build
+docker compose --env-file .env.compose up -d --build --wait --wait-timeout 180
 ```
+
+For source watching, add the explicit development override. Same runtime
+configuration; Node/TSX and shared compiler watch inside containers:
+
+```bash
+docker compose --env-file .env.compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+```
+
+Container builds need no host install. The development override publishes only
+loopback DB/broker debug ports; production-like Compose publishes Gateway only.
 
 Or run a service workspace directly after its database and dependencies are available:
 
@@ -236,43 +248,22 @@ content; do not add surrounding whitespace to secrets or URLs.
 
 ### Minimum local setup
 
-Examples use the existing per-service convention; no root `.env` is required.
-The five scoped examples target **development Compose**, not host processes.
-After `npm install`, copy them on a fresh clone. Skip each copy if its destination
-already exists, to preserve existing local configuration:
+Compose uses `.env.compose`, not per-service `.env` files. Copy only when the
+destination does not exist; never overwrite existing credentials:
 
 ```powershell
-Copy-Item apps/api-gateway/.env.example apps/api-gateway/.env
-Copy-Item apps/auth-service/.env.example apps/auth-service/.env
-Copy-Item apps/catalog-service/.env.example apps/catalog-service/.env
-Copy-Item apps/inventory-service/.env.example apps/inventory-service/.env
-Copy-Item apps/order-service/.env.example apps/order-service/.env
-Copy-Item docker/postgres/.env.example docker/postgres/.env
+Copy-Item .env.compose.example .env.compose
 ```
 
-Use the same local `GATEWAY_SECRET` across all communicating services, and match
-each database URL password to `POSTGRES_PASSWORD`. The examples use the public
-placeholder `change-me-for-local-development`; replace it outside local development.
-Database names are `auth_db`, `catalog_db`, `inventory_db`, and `order_db`.
-Postgres user/database must remain `fitsupply` for the current development
-healthcheck and database initialization SQL. Initialization runs only on a new
-volume; changing env values does not update existing database credentials.
+Fill every required value, including eight database URLs and matching broker URL.
+URL-encode credential components. Supply your own RSA JWK pair as base64 in Auth's
+two variables, as described below. No fixture keys or local env files enter images.
+Initialization creates eight owned databases using configured `POSTGRES_USER` on
+a new volume. Existing credentials/data are not changed by editing environment.
+Do not delete development volumes to apply configuration changes; reconcile or
+back up existing data explicitly. See [migration and persistence model](docs/phase20-docker-hardening.md).
 
-Full development Compose also requires cart/payment/shipping/notification `.env`
-files. Copy their existing examples where present, then align their database
-passwords and `GATEWAY_SECRET` with the values above. Cart currently has no example;
-create `apps/cart-service/.env` with `NODE_ENV=development`, `PORT=3005`,
-`DATABASE_URL=postgresql://fitsupply:change-me-for-local-development@postgres:5432/cart_db`,
-`GATEWAY_SECRET=change-me-for-local-development`, and
-`CATALOG_SERVICE_URL=http://catalog-service:3002`. These are implemented services,
-not planned dependencies. Their runtime configuration is outside the five-service
-typed-config scope documented here.
-
-Supply your own auth RSA key pair as described below, then run
-`docker compose config --quiet` and `docker compose up --build`. Development Compose
-loads service env files and overrides the gateway's cart/payment/shipping/notification
-URLs with container addresses. Only gateway port `3000` and Postgres host port
-`5433` are published; domain service ports are exposed inside the Compose network.
+Per-service `.env.example` files remain references for direct host processes.
 
 For `npm run dev --workspace <service>` or `npm run start --workspace <service>`,
 npm runs inside the workspace. Its `.env` is loaded there. Change database host/port
@@ -583,22 +574,26 @@ draining. Repeated signals share one shutdown. A fixed 8-second deadline covers
 drain and cleanup; timeout/failure exits non-zero, normal shutdown exits naturally
 with code 0 after resources close. No shutdown environment variable is added.
 
-Runtime images/test Compose execute compiled Node directly (shell setup ends with
-`exec node`) so Docker SIGTERM reaches the service. Development Compose uses
-direct `node --import tsx` against mounted source for the same signal behavior;
-restart the container after source edits. Host `npm run dev --workspace <service>`
-still offers watch mode. Default Compose stop grace (10 seconds) exceeds the
-application deadline. Process lifecycle logs include service/signal, without
+Runtime images execute compiled Node as PID 1; migration jobs are separate.
+Development Compose uses Node/TSX watch with init for watcher child processes.
+Host `npm run dev --workspace <service>` still offers watch mode. Compose stop
+grace is 15 seconds, exceeding the 8-second application deadline.
+Process lifecycle logs include service/signal, without
 invented request IDs.
 Readiness handlers reached during drain return 503; after the listener closes,
 new connections are refused rather than receiving an HTTP probe response.
 
 ## Docker Notes
 
-Service Dockerfiles install workspace dependencies from the root lockfile context and copy each workspace manifest before `npm install`. Prisma-generating images invoke Prisma through the installed workspace CLI, for example:
+One root Dockerfile builds all nine services using `SERVICE` and `runtime`,
+`migration`, or `development` targets. Both dependency installs use `npm ci`.
+Clients are generated inside Linux builds; runtime contains compiled output and
+selected production dependencies. Dedicated migration jobs execute locked Prisma
+`migrate deploy` before dependent applications start. No startup seeds run.
 
 ```bash
-npm exec --workspace catalog-service -- prisma generate --config prisma.config.ts --schema prisma/schema.prisma
+docker build --build-arg SERVICE=catalog-service --target runtime -t fitsupply-catalog .
+npm run test:docker
 ```
 
 Do not use `npx prisma generate` in Dockerfiles because it can download an unrelated Prisma version if the local binary is not resolved.
@@ -607,7 +602,9 @@ Do not use `npx prisma generate` in Dockerfiles because it can download an unrel
 
 Several services currently have `apps/*/src/generated/prisma` committed. This is the current repository state and is left intact for freeze stability.
 
-Recommended DevOps-phase cleanup: generate Prisma clients during install/build and gitignore generated output once all local, test, and Docker workflows consistently regenerate clients from schema and migrations.
+Docker ignores host-generated clients and regenerates them from schema. Committed
+clients remain for existing host/test workflows; removing them is not required
+for Docker correctness.
 
 ## Test Coverage
 
@@ -627,7 +624,6 @@ Phase 16 added dedicated Auth, Catalog and Notification API/persistence suites. 
 
 Backend feature work should pause after freeze. Next work should focus on DevOps and operational maturity:
 
-- Production Docker image hardening.
 - CI/CD pipeline.
 - Deployment manifests/infrastructure.
 - Observability, logging, health checks, and runbooks.
@@ -645,8 +641,8 @@ worker. Phase 6 provides typed, validated integration contracts; see
 correlation/causation, versions and serialization. See
 [RabbitMQ fundamentals](docs/phase5-rabbitmq-fundamentals.md) for setup, exact
 topology, confirms, ACK/NACK, prefetch, DLQs, lifecycle and deferred guarantees.
-Copy `docker/rabbitmq/.env.example` to `docker/rabbitmq/.env`, then run
-`docker compose up -d --wait rabbitmq`. Root `.env.example` documents opt-in client
+Configure `.env.compose`, then run the development override with `up -d --wait rabbitmq`
+to publish loopback broker ports. Root `.env.example` documents opt-in host client
 settings. Integration tests own a separate disposable broker on port 5673.
 
 Phase 7 adds feature-gated event-driven checkout for Order, Inventory and Payment.
