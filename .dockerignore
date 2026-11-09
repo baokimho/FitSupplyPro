@@ -19,6 +19,8 @@
 .agents
 .aws
 coverage
+reports
+.github
 tests
 REST
 docs

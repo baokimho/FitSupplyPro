@@ -30,6 +30,8 @@ async function requestJson<T>(
     signal: AbortSignal.timeout(5000),
     method,
     headers: {
+      // ponytail: sync Docker fixtures stale pooled sockets; use async fixtures before testing keep-alive.
+      connection: "close",
       ...(options.body === undefined ? {} : { "content-type": "application/json" }),
       ...(options.token ? { authorization: `Bearer ${options.token}` } : {}),
       ...(options.headers ?? {}),
@@ -54,6 +56,7 @@ async function expectStatus(method: string, path: string, status: number, token:
     signal: AbortSignal.timeout(5000),
     method,
     headers: {
+      connection: "close",
       ...(body === undefined ? {} : { "content-type": "application/json" }),
       authorization: `Bearer ${token}`,
       ...(headers ?? {}),

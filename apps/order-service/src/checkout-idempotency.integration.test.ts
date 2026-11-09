@@ -225,6 +225,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+  installFetchDouble();
   await truncateOrderDb();
   products.clear();
   inventory.clear();

@@ -1,0 +1,180 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  validate:
+    name: Repository and static checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate GitHub Actions YAML and semantics
+        run: |
+          directory="$RUNNER_TEMP/actionlint"
+          mkdir -p "$directory"
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz \
+            --output "$directory/actionlint.tar.gz"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $directory/actionlint.tar.gz" | sha256sum --check
+          tar -xzf "$directory/actionlint.tar.gz" -C "$directory" actionlint
+          "$directory/actionlint" -color
+      - uses: ./.github/actions/setup
+      - run: npm run lint
+      # Shared public exports must exist before workspace type resolution.
+      - run: npm run build --workspace @shared/utils
+      - run: npm run typecheck
+      - run: npm run build
+      - run: git diff --check
+
+  unit:
+    name: Unit tests
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: npm run test:unit -- --seed 21021
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: unit-reports
+          path: reports/
+          retention-days: 7
+          if-no-files-found: warn
+
+  integration:
+    name: Integration tests
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: npm run test:integration -- --seed 21021
+      - name: Ensure disposable infrastructure removed
+        if: always()
+        run: npm run test:db:down
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: integration-reports
+          path: reports/
+          retention-days: 7
+          if-no-files-found: warn
+
+  docker:
+    name: Docker, E2E and image security
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      # Seventeen build targets share layers; cap simultaneous compiler installs.
+      COMPOSE_PARALLEL_LIMIT: '2'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Verify Phase 20 production images and runtime
+        id: runtime
+        run: npm run test:docker 2>&1 | tee reports-docker.log
+      - name: Run all three E2E modes using warm Docker layers
+        if: ${{ !cancelled() && steps.runtime.outcome == 'success' }}
+        run: npm run test:e2e -- --seed 21021
+      - uses: ./.github/actions/setup-trivy
+        if: ${{ !cancelled() }}
+      - name: Scan nine verified application images
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p reports/images
+          failed=0
+          for service in apps/*; do
+            service="${service##*/}"
+            status=0
+            trivy image --image-src docker --scanners vuln --timeout 5m \
+              --severity HIGH,CRITICAL --ignore-unfixed --exit-code 10 \
+              --format json --output "reports/images/$service.json" \
+              "fitsupply-docker-check-$service:latest" || status=$?
+            if (( status == 10 )); then
+              echo "::error::$service has fixable HIGH/CRITICAL findings; inspect image report"
+            elif (( status != 0 )); then
+              echo "::error::$service scanner/tooling failure (exit $status); inspect scanner log"
+            fi
+            if (( status != 0 )); then failed=1; fi
+          done
+          exit "$failed"
+      - name: Ensure only disposable projects removed
+        if: always()
+        run: |
+          for project in fitsupply-docker-check fitsupply-e2e; do
+            docker ps -aq --filter "label=com.docker.compose.project=$project" | xargs -r docker rm -f
+            docker volume ls -q --filter "label=com.docker.compose.project=$project" | xargs -r docker volume rm
+            docker network ls -q --filter "label=com.docker.compose.project=$project" | xargs -r docker network rm
+          done
+          docker system df
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: docker-e2e-security-reports
+          path: |
+            reports/
+            reports-docker.log
+          retention-days: 7
+          if-no-files-found: warn
+
+  security:
+    name: Dependency and secret security
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - uses: ./.github/actions/setup-trivy
+      - name: Scan checkout for exposed secrets
+        run: |
+          mkdir -p reports
+          trivy fs --scanners secret --exit-code 10 --timeout 5m \
+            --skip-dirs .git --skip-dirs node_modules --skip-dirs reports \
+            --format json --output reports/secrets.json .
+      - name: Audit locked runtime dependencies
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p reports
+          npm audit --omit=dev --omit=optional --audit-level=high --json > reports/npm-audit.json
+      - name: Audit all dependencies including migration tooling
+        if: ${{ !cancelled() }}
+        run: npm audit --audit-level=high --json > reports/npm-audit-all.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: dependency-secret-reports
+          path: reports/
+          retention-days: 7
+          if-no-files-found: warn

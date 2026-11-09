@@ -20,7 +20,7 @@ const transportTraces = new Map<string, string>();
 async function json(method: string, path: string, token?: string, body?: unknown, key?: string): Promise<unknown> {
   const response = await fetch(`${url}${path}`, { method,
     signal: AbortSignal.timeout(5000),
-    headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}), ...(key ? { "Idempotency-Key": key } : {}) },
+    headers: { connection: "close", "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}), ...(key ? { "Idempotency-Key": key } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`);

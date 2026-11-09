@@ -1,0 +1,15 @@
+name: Install Trivy
+description: Install checksum-pinned scanner without a mutable install script
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        directory="$RUNNER_TEMP/trivy"
+        mkdir -p "$directory"
+        curl --fail --silent --show-error --location --retry 3 \
+          https://github.com/aquasecurity/trivy/releases/download/v0.76.2/trivy_0.76.2_Linux-64bit.tar.gz \
+          --output "$directory/trivy.tar.gz"
+        echo "bc0fc726e017b8927a62b2d3531d7a84ee01769daf5c99ed866dced54089fdbf  $directory/trivy.tar.gz" | sha256sum --check
+        tar -xzf "$directory/trivy.tar.gz" -C "$directory" trivy
+        echo "$directory" >> "$GITHUB_PATH"

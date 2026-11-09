@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSy
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { composeDiagnostics, junitArgs } from "./ci-reports.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const { values, positionals } = parseArgs({ allowPositionals: true, options: {
@@ -126,6 +127,7 @@ function runWorkspaceTests(kind, options = {}) {
     const status = run("npm", [
       "exec", "--workspace", pkg.name, "--", "vitest", "run",
       ...files.map((file) => path.relative(path.join(root, dir), file)),
+      ...junitArgs(`${kind}-${path.basename(dir)}`),
       ...(seed ? ["--sequence.shuffle", "--sequence.seed", seed] : []),
     ], { env: options.env });
     if (status !== 0) failed = status;
@@ -148,6 +150,7 @@ function runCommandOrRememberFailure(label, command, args, currentFailure) {
 }
 
 function stopTestDb(currentFailure) {
+  composeDiagnostics(["compose", "-p", "fitsupply-test-db", "-f", "docker-compose.test-db.yml"], "integration", { ...process.env, ...testEnv });
   const downStatus = run("npm", ["run", "test:db:down"]);
   if (downStatus !== 0) console.error(`[db teardown] failed with exit code ${downStatus}`);
   return currentFailure || downStatus;
@@ -254,7 +257,7 @@ selectedWorkspaceDirs();
 let status = run("npm", ["run", "build", "--workspace", "@shared/utils"]);
 if (status !== 0) process.exit(status);
 if (phase === "unit" || phase === "all") {
-  status = run("node", ["--test", "scripts/test-matrix.test.mjs"]);
+  status = run("node", ["--test", "scripts/test-matrix.test.mjs", "scripts/ci-reports.test.mjs"]);
   if (status !== 0) process.exit(status);
 }
 if (phase === "unit") status = runWorkspaceTests("unit");

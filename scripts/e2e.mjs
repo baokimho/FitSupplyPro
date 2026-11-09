@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { composeDiagnostics, junitArgs } from "./ci-reports.mjs";
 
 process.chdir(fileURLToPath(new URL("..", import.meta.url)));
 const { values } = parseArgs({ options: { seed: { type: "string" } } });
@@ -87,6 +88,7 @@ try {
     runOrThrow("stack startup", "docker", [...compose, "up", "-d", "--build", "--wait", "--wait-timeout", "180"], { env });
     seedAdmin();
     failure = run("npm", ["exec", "--", "vitest", "run", mode === "sync" ? "tests/e2e/purchase-lifecycle.e2e.test.ts" : "tests/e2e/event-checkout.e2e.test.ts",
+      ...junitArgs(`e2e-${mode}`),
       ...(values.seed ? ["--sequence.shuffle", "--sequence.seed", values.seed] : [])], {
       env: {
         ...env,
@@ -96,12 +98,14 @@ try {
         E2E_ADMIN_PASSWORD: adminPassword,
       },
     });
+    composeDiagnostics(compose, `e2e-${mode}`, { ...process.env, ...env });
     if (failure) break;
   }
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
   failure = 1;
 } finally {
+  if (failure) composeDiagnostics(compose, "e2e-failure");
   const downStatus = run("docker", [...compose, "down", "-v", "--remove-orphans"]);
   if (downStatus !== 0 && failure === 0) {
     failure = downStatus;

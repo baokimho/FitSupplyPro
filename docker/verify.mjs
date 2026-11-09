@@ -7,6 +7,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { composeDiagnostics } from "../scripts/ci-reports.mjs";
 
 process.chdir(fileURLToPath(new URL("..", import.meta.url)));
 const services = ["api-gateway", "auth-service", "catalog-service", "order-service", "inventory-service", "cart-service", "payment-service", "shipping-service", "notification-service"];
@@ -161,6 +162,7 @@ try {
   console.log("PASS compose stop during HTTP activity: nine SIGTERM drains, exit 0, no SIGKILL/OOM/timeout");
 } finally {
   if (owned) {
+    composeDiagnostics(compose, "docker-runtime", env);
     if (!stopped) console.error(run("logs", "--tail", "20", "--no-color"));
     run("down", "-v", "--remove-orphans");
   }
