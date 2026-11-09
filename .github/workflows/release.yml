@@ -1,0 +1,160 @@
+name: Release
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      ci_run_id:
+        description: Successful push-to-main CI run to release
+        required: true
+        type: string
+      rollback_compatible_with:
+        description: Exact prior release ID reviewed for schema/data/config compatibility (blank disables automatic rollback)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-publication-and-rehearsal
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  gate:
+    name: Verify trusted CI
+    if: >-
+      vars.RELEASE_ENABLED == 'true' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      sha: ${{ steps.ci.outputs.sha }}
+      ci_run: ${{ steps.ci.outputs.ci_run }}
+    steps:
+      # Gate code always comes from trusted default branch, never a PR artifact.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - id: ci
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CI_RUN: ${{ github.event.workflow_run.id || inputs.ci_run_id }}
+          AUTOMATIC: ${{ github.event_name == 'workflow_run' }}
+        run: |
+          args=()
+          if [[ "$AUTOMATIC" == true ]]; then args+=(--automatic); fi
+          node scripts/release.mjs verify-ci --ci-run "$CI_RUN" "${args[@]}"
+
+  publish:
+    name: Publish immutable release
+    needs: gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    environment: release
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      RELEASE_ENABLED: ${{ vars.RELEASE_ENABLED }}
+      CI_RUN: ${{ needs.gate.outputs.ci_run }}
+      AUTOMATIC: ${{ github.event_name == 'workflow_run' }}
+      ROLLBACK_COMPATIBLE_WITH: ${{ inputs.rollback_compatible_with }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Authenticate only to GHCR
+        run: |
+          export DOCKER_CONFIG="$RUNNER_TEMP/release-docker-auth"
+          echo "DOCKER_CONFIG=$DOCKER_CONFIG" >> "$GITHUB_ENV"
+          mkdir -p "$DOCKER_CONFIG"
+          printf '%s' "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Build and publish nine runtimes and eight migration images
+        run: |
+          args=()
+          if [[ "$AUTOMATIC" == true ]]; then args+=(--automatic); fi
+          node scripts/release.mjs publish --ci-run "$CI_RUN" "${args[@]}" \
+            --rollback-compatible-with "$ROLLBACK_COMPATIBLE_WITH" --output reports/release/manifest.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-manifest-${{ github.run_attempt }}
+          path: reports/release/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Remove registry session
+        if: always()
+        run: docker logout ghcr.io
+
+  rehearsal:
+    name: Verify isolated deployment
+    needs: [gate, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: rehearsal
+    permissions:
+      contents: read
+      actions: read
+      packages: read
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      COMPOSE_PARALLEL_LIMIT: '2'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-manifest-${{ github.run_attempt }}
+          path: reports/release/
+      - name: Authenticate for immutable image pulls
+        run: |
+          export DOCKER_CONFIG="$RUNNER_TEMP/rehearsal-docker-auth"
+          echo "DOCKER_CONFIG=$DOCKER_CONFIG" >> "$GITHUB_ENV"
+          mkdir -p "$DOCKER_CONFIG"
+          printf '%s' "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      - name: Deploy published digests and verify actual service contracts
+        run: |
+          (cd reports/release && sha256sum --check manifest.json.sha256)
+          node scripts/release-rehearsal.mjs --manifest reports/release/manifest.json
+      - name: Remove registry session
+        if: always()
+        run: docker logout ghcr.io
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: deployment-rehearsal-${{ github.run_attempt }}
+          path: reports/release-rehearsal/
+          if-no-files-found: warn
+          retention-days: 14

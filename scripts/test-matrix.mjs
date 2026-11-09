@@ -257,7 +257,7 @@ selectedWorkspaceDirs();
 let status = run("npm", ["run", "build", "--workspace", "@shared/utils"]);
 if (status !== 0) process.exit(status);
 if (phase === "unit" || phase === "all") {
-  status = run("node", ["--test", "scripts/test-matrix.test.mjs", "scripts/ci-reports.test.mjs"]);
+  status = run("node", ["--test", "scripts/test-matrix.test.mjs", "scripts/ci-reports.test.mjs", "scripts/release.test.mjs"]);
   if (status !== 0) process.exit(status);
 }
 if (phase === "unit") status = runWorkspaceTests("unit");
