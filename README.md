@@ -1,711 +1,131 @@
 # FitSupply Pro
 
-Backend-only TypeScript microservices portfolio for a fitness commerce purchase flow.
+## Overview
 
-Status: Phase 22 adds trusted CI-gated release workflows, immutable runtime/migration manifests and controlled Compose deployment/recovery. See [CD runbook and verification limits](docs/phase22-continuous-delivery.md). Publishing remains disabled until configured and Phase 21 security gates pass; no external deployment is claimed. See [CI architecture, local verification and current security findings](docs/phase21-continuous-integration.md). Phase 20 Docker hardening retains locked multi-stage builds, non-root compiled runtimes, explicit migration jobs and readiness-gated production-like Compose. Phase 1–19 business/reliability guarantees remain intact; synchronous checkout stays default and async checkout stays opt-in. Frontend and fitness/nutrition product areas are not implemented. See [Docker deployment and development](docs/phase20-docker-hardening.md), [Shipping](docs/phase19-shipping-service.md), [Cart](docs/phase18-cart-service.md), [Notification](docs/phase17-notification-service.md), [testing](docs/phase16-testing-strategy.md) and [observability](docs/phase15-observability.md).
+FitSupply Pro is an e-commerce backend for a fitness store, built with Node.js, TypeScript, Express and Prisma as a microservices portfolio project. It covers cart → order placement → simulated payment → delivery, with stock reservations and retry-safe checkout.
 
-## Services
-
-| Workspace | Responsibility |
-| --- | --- |
-| `apps/api-gateway` | Public entry point, JWT verification, RBAC, request proxying, rate limiting, trusted header forwarding |
-| `apps/auth-service` | Registration, login, refresh token rotation, logout, `/me`, JWKS, user roles |
-| `apps/catalog-service` | Categories, brands, products, product publishing and browsing |
-| `apps/inventory-service` | Inventory records, stock adjustments, reservation, release, consume, inventory operation idempotency |
-| `apps/cart-service` | Customer carts, item snapshots, cart versioning, internal cart access for checkout |
-| `apps/order-service` | Checkout, order lifecycle, delivery snapshot, inventory orchestration, cancellation/confirmation |
-| `apps/payment-service` | Payment attempts/lifecycle, provider abstraction, deterministic fake provider, durable idempotency, refunds and retriable Order confirmation |
-| `apps/shipping-service` | Manual/admin fulfillment, one shipment per Order, pinned tracking, serialized transitions and transactional fulfillment events |
-| `apps/notification-service` | Event-driven notification acceptance, durable email worker, fake provider and preserved legacy read-state |
-| `packages/shared` | Shared errors, middleware, config validation, structured logging, JWT/user header helpers, internal secret middleware |
+[Try it](#quick-start-and-demo) · [Testing](#testing-and-limits)
 
 ## Architecture
 
-```text
-Client
-  |
-  v
-API Gateway
-  |-- Auth Service
-  |-- Catalog Service
-  |-- Inventory Service
-  |-- Cart Service
-  |-- Order Service
-  |-- Payment Service
-  |-- Shipping Service
-  `-- Notification Service
-
-Each domain service owns its own Prisma schema and PostgreSQL database/schema in local/test compose environments.
-Service-to-service commands use HTTP plus the configured internal secret.
+```mermaid
+flowchart LR
+  Gateway[API Gateway] --> CartCatalog & Order & Payment & Shipping
+  subgraph Services[Checkout services: HTTP]
+    Order -->|cart and product snapshots| CartCatalog[Cart / Catalog]
+    Order -->|reserve / release / consume| Inventory
+    Payment -->|confirm order| Order
+    Shipping -->|order snapshot| Order
+  end
+  Services --> DB[(PostgreSQL: service-owned databases)]
+  Order & Inventory & Payment <-.->|opt-in checkout events| RabbitMQ
+  Order & Shipping -.->|lifecycle events| RabbitMQ
+  RabbitMQ -.-> Notification
+  Notification --> DB
 ```
 
-The gateway verifies access tokens and derives trusted `x-user-id` and `x-user-role` headers. External callers cannot supply trusted identity or internal-secret headers. Public gateway routing blocks `/internal/*` before proxying.
+**Synchronous checkout is the default.** Order reads Cart/Catalog and reserves Inventory over HTTP; creating and confirming a Payment is a separate client/admin workflow. Shipping is admin-driven. Gateway verifies JWTs and enforces roles; internal commands also require a shared secret.
 
-## Purchase Lifecycle
+**RabbitMQ checkout is opt-in:** set `EVENT_DRIVEN_CHECKOUT=true` together on Order, Inventory and Payment, with a valid `RABBITMQ_URL`. Order's durable Saga coordinates reservation, payment and compensation; service-local Outboxes/Inboxes support retries and deduplication. RabbitMQ also carries lifecycle events to Notification when synchronous checkout is used. See [async checkout setup](docs/phase7-event-driven-checkout.md), [Saga](docs/phase8-checkout-saga.md) and [Outbox](docs/phase9-transactional-outbox.md).
 
-Happy path:
+## Checkout behavior
 
-```text
-Auth
--> Catalog browse/admin product setup
--> Cart
--> Checkout
--> Inventory reservation
--> Order PENDING
--> Payment creation
--> Payment confirmation
--> Order CONFIRMED
--> Shipment creation from order delivery snapshot
--> Order PROCESSING (Inventory reservation consume)
--> Order SHIPPED / Shipment SHIPPED
--> Order DELIVERED / Shipment DELIVERED
--> Customer notifications
-```
-
-Failure path:
-
-```text
-Checkout
--> Inventory reservation
--> Order PENDING
--> Payment FAILED (Order remains PENDING; fresh-key payment retry allowed)
--> Explicit customer Order cancellation if needed
--> Order CANCELLED
--> Inventory reservation release
-```
-
-Important invariants:
-
-- `PENDING` order means inventory is reserved but stock is not consumed.
-- New `CONFIRMED` orders retain reservations and remain cancellable. Legacy confirmed orders already consumed stock; migration preserves that fact and prohibits their cancellation.
-- `PROCESSING` consumes reservations and decreases stock. Cancellation is no longer allowed.
-- `CANCELLED` order means reservation was released and stock was not consumed.
-- Acknowledged Payment success persists before retriable protected Order confirmation. Payment failure and refund do not mutate Order lifecycle. Order processing owns Inventory consumption.
-- Shipment creation requires a confirmed order and copies immutable delivery/contact snapshot data from order-service.
-
-## Idempotency, Concurrency, Compensation
-
-- Checkout uses PostgreSQL-backed idempotency scoped to authenticated user and checkout action.
-- Payment creation uses PostgreSQL-backed idempotency scoped to authenticated user and payment creation action.
-- Request fingerprints are canonicalized so key reuse with different input returns conflict.
-- Inventory reserve/release/consume can use deterministic `operationId` values and the `InventoryOperation` table to avoid double mutation on retries.
-- Payment uniqueness is enforced by PostgreSQL: one nonfailed attempt per Order. Failed attempts stay terminal; fresh-key retries create new attempts. Provider operation receipts deduplicate charges/refunds. See [Payment guarantees and limits](docs/phase4-payment-domain.md).
-- Shipment uniqueness is enforced by the database: one shipment per order.
-- Failed Order creation compensates acknowledged reservations synchronously. Cancellation/processing persist command intent before Inventory calls; partial failures require retrying the same command with the same Inventory operation IDs. This is not a distributed transaction; unresolved failures require operational reconciliation. See [limits and recovery](docs/phase3-order-domain.md#failure-and-recovery).
-
-## Security Boundary
-
-Customer users can:
-
-- Browse catalog.
-- Manage their own cart.
-- Checkout.
-- View their own orders, payments, shipments, and notifications.
-- Cancel their own pending or confirmed order before processing starts, provided Inventory has not already been consumed.
-
-Admin users can:
-
-- Mutate catalog categories, brands, products, and publish state.
-- Create/update/adjust inventory.
-- Confirm, process, ship, and deliver orders through validated lifecycle commands.
-- Simulate provider success/failure and issue full refunds through ADMIN-only Payment commands.
-- Create shipments and update fulfillment status/tracking.
-
-Internal-only routes require `GATEWAY_SECRET` and are not publicly proxyable through the gateway. Ownership checks remain separate from RBAC: customer reads still require the resource to belong to the authenticated user.
-
-## Database Invariants
-
-Current schemas and migrations enforce key backend invariants:
-
-- Inventory stock and reserved stock are nonnegative, with atomic reserve/release/consume updates.
-- Checkout stores durable idempotency progress and delivery snapshot data.
-- Orders validate positive item quantity and nonnegative monetary totals.
-- Payments require nonblank identifiers/currency, decimal money, one nonfailed attempt per Order, provider reference uniqueness and durable idempotency/command intent.
-- Shipments require one row per order and copy delivery snapshot fields from confirmed orders.
-
-Migrations are real Prisma migrations under each service's `prisma/migrations` directory. Do not edit old migrations; add new migrations for schema changes.
-
-## Tech Stack
-
-- Node.js 20
-- TypeScript
-- npm workspaces
-- Express 5
-- PostgreSQL
-- Prisma
-- Zod
-- JOSE/JWT
-- Pino structured logging
-- Docker Compose
-- Vitest and Supertest
-- ESLint
-
-## Repository Layout
-
-```text
-apps/
-  api-gateway/
-  auth-service/
-  catalog-service/
-  inventory-service/
-  cart-service/
-  order-service/
-  payment-service/
-  shipping-service/
-  notification-service/
-packages/
-  shared/
-scripts/
-  e2e.mjs
-  prepare-test-dbs.mjs
-  test-matrix.mjs
-tests/
-  e2e/
-docker-compose.yml
-docker-compose.test-db.yml
-docker-compose.test.yml
-```
-
-## Commands
-
-Run from repository root.
-
-```bash
-npm install
-npm run typecheck
-npm run lint
-npm run test:unit
-npm run test:integration
-npm run test:e2e
-npm run test:docker
-npm run build
-```
-
-Useful Docker test commands:
-
-```bash
-npm run test:db:up
-npm run test:db:prepare
-npm run test:db:down
-npm run test:stack:config
-```
-
-`npm run test:integration` prepares disposable PostgreSQL test databases through `docker-compose.test-db.yml` and runs the service integration matrix. `npm run test:e2e` starts the full backend test stack from `docker-compose.test.yml`, seeds a deterministic admin identity, runs the cross-service purchase lifecycle E2E test through the API Gateway, then tears the stack down.
-
-## Local Development
-
-Install dependencies first:
-
-```bash
-npm install
-```
-
-Copy `.env.compose.example` to `.env.compose`, fill credentials and Auth key values,
-then run production-like Compose (compiled images, no source mounts):
-
-```bash
-docker compose --env-file .env.compose up -d --build --wait --wait-timeout 180
-```
-
-For source watching, add the explicit development override. Same runtime
-configuration; Node/TSX and shared compiler watch inside containers:
-
-```bash
-docker compose --env-file .env.compose -f docker-compose.yml -f docker-compose.dev.yml up --build
-```
-
-Container builds need no host install. The development override publishes only
-loopback DB/broker debug ports; production-like Compose publishes Gateway only.
-
-Or run a service workspace directly after its database and dependencies are available:
-
-```bash
-npm run dev --workspace api-gateway
-npm run dev --workspace auth-service
-npm run dev --workspace catalog-service
-npm run dev --workspace inventory-service
-npm run dev --workspace cart-service
-npm run dev --workspace order-service
-npm run dev --workspace payment-service
-npm run dev --workspace shipping-service
-npm run dev --workspace notification-service
-```
-
-Environment is service-specific. Keep real secrets out of git. `GATEWAY_SECRET` must match between gateway and internal services for service-to-service calls.
-
-## Configuration
-
-For api-gateway, auth-service, catalog-service, inventory-service, and order-service,
-`src/config/env.ts` is the source of truth. Environment values pass through the
-service-local loader, shared validation primitives, typed service config, then
-application runtime. `src/config/index.ts` loads `dotenv/config` and validates once;
-application code should use typed config rather than arbitrary `process.env` reads.
-Prisma CLI configuration remains separate from application runtime.
-
-Defaults apply only when a variable is absent. Empty or whitespace-only strings
-fail validation, including optional key variables. Strings retain their original
-content; do not add surrounding whitespace to secrets or URLs.
-
-### Minimum local setup
-
-Compose uses `.env.compose`, not per-service `.env` files. Copy only when the
-destination does not exist; never overwrite existing credentials:
-
-```powershell
-Copy-Item .env.compose.example .env.compose
-```
-
-Fill every required value, including eight database URLs and matching broker URL.
-URL-encode credential components. Supply your own RSA JWK pair as base64 in Auth's
-two variables, as described below. No fixture keys or local env files enter images.
-Initialization creates eight owned databases using configured `POSTGRES_USER` on
-a new volume. Existing credentials/data are not changed by editing environment.
-Do not delete development volumes to apply configuration changes; reconcile or
-back up existing data explicitly. See [migration and persistence model](docs/phase20-docker-hardening.md).
-
-Per-service `.env.example` files remain references for direct host processes.
-
-For `npm run dev --workspace <service>` or `npm run start --workspace <service>`,
-npm runs inside the workspace. Its `.env` is loaded there. Change database host/port
-from `postgres:5432` to `localhost:5433` when using development Compose Postgres.
-Change downstream URLs to `http://localhost:<port>` only when those services run
-on the host (or have explicitly published ports). Set gateway `AUTH_SERVICE_URL`
-explicitly for host development, including JWKS retrieval. Order's URL defaults
-use container DNS and must be overridden for host dependencies. Database schema
-migrations and downstream services must be available before starting a workspace;
-development Compose applies existing migrations through its service commands.
-Build shared code with `npm run build --workspace @shared/utils` before host runs.
-
-### Per-service variable inventory
-
-All rows below describe runtime variables. Required means no default unless a
-key-file fallback is stated. Formats and sensitivity are shared across services:
-
-| Variable type | Expected format | Sensitive? |
+| Scenario | Observable behavior | Test evidence |
 | --- | --- | --- |
-| `NODE_ENV` | Exactly `development`, `test`, or `production` | No |
-| `LOG_LEVEL` | Exactly `fatal`, `error`, `warn`, `info`, `debug`, `trace`, or `silent`; default `info` | No |
-| `PORT` | Decimal integer TCP port, 1–65535 | No |
-| `GATEWAY_SECRET` | Nonblank string; exact matching content | Yes |
-| `DATABASE_URL` | PostgreSQL connection URL (`postgresql://` or `postgres://`); URL-encode credentials | Yes |
-| `*_SERVICE_URL` | Complete HTTP(S) URL with hostname, no whitespace/backslashes | No; omit embedded credentials |
-| `JWT_PRIVATE_KEY_BASE64` | Single-line base64 of UTF-8 private RSA JWK JSON | Yes |
-| `JWT_PUBLIC_KEY_BASE64` | Single-line base64 of UTF-8 public RSA JWK JSON | No; public verification material |
+| Same authenticated customer resends a successful checkout with the same `Idempotency-Key` and body | `POST /order/orders/checkout` returns `201` with the same order ID. In the async fixture, replay retains the original `PENDING` response; `GET /order/orders/:id` shows eventual status. | [Sync checkout helper](tests/e2e/purchase-lifecycle.e2e.test.ts#L128); [async setup/replay](tests/e2e/event-checkout.e2e.test.ts#L66) |
+| Simulated payment declines in RabbitMQ checkout; events are delivered again | With `EVENT_DRIVEN_CHECKOUT=true` and test-only `TEST_CHECKOUT_PAYMENT_OUTCOME=FAILED`, 3 units are reserved from stock 10. Order eventually becomes `CANCELLED`, stock stays 10, reserved stock returns to 0, and Saga reaches `COMPENSATED`. Replaying events including `payment.failed` and `order.cancelled` leaves exactly one reserve operation, one release operation and one Payment. | [`provider decline cancels Order and releases stock once under duplicate delivery`](tests/e2e/event-checkout.e2e.test.ts#L112) |
 
-`DATABASE_URL` is checked for nonblank content by the typed loader; PostgreSQL
-connection validity is handled by the database client, not the URL primitive.
+The decline harness requires `NODE_ENV=test`. In the default synchronous flow, payment failure leaves Order `PENDING` and stock reserved until explicit customer cancellation; [E2E covers that separate behavior](tests/e2e/purchase-lifecycle.e2e.test.ts#L483).
 
-#### api-gateway
+## Quick start and demo
 
-| Name | Required/default | Used for | Development Compose example |
-| --- | --- | --- | --- |
-| `NODE_ENV` | Optional; `development` | Runtime environment | `development` |
-| `LOG_LEVEL` | Optional; `info` | Structured log threshold | `info` |
-| `PORT` | Optional; `3000` | HTTP listener | `3000` |
-| `GATEWAY_SECRET` | Required | Trusted proxy headers and JWKS request authentication | `change-me-for-local-development` |
-| `AUTH_SERVICE_URL` | Optional; proxy `http://localhost:3001`, JWKS `http://auth-service:3001` | Auth proxy and `/jwks` public-key loader | `http://auth-service:3001` |
-| `CATALOG_SERVICE_URL` | Optional; `http://localhost:3002` | Catalog proxy | `http://catalog-service:3002` |
-| `INVENTORY_SERVICE_URL` | Optional; `http://localhost:3004` | Inventory proxy | `http://inventory-service:3004` |
-| `ORDER_SERVICE_URL` | Optional; `http://localhost:3003` | Order proxy | `http://order-service:3003` |
-| `CART_SERVICE_URL` | Optional; `http://localhost:3005` | Cart proxy | `http://cart-service:3005` |
-| `PAYMENT_SERVICE_URL` | Optional; `http://localhost:3006` | Payment proxy | `http://payment-service:3006` |
-| `SHIPPING_SERVICE_URL` | Optional; `http://localhost:3007` | Shipping proxy | `http://shipping-service:3007` |
-| `NOTIFICATION_SERVICE_URL` | Optional; `http://localhost:3008` | Notification proxy | `http://notification-service:3008` |
+Prerequisites: Git, Node.js **22.23.4** (see [`.nvmrc`](.nvmrc)), npm and a running Docker engine with Compose v2. Run commands from repository root. The automated E2E is the shortest complete checkout demo: no manual product setup, local secrets or `.env.compose` required. With nvm, install and activate this version using `nvm install 22.23.4` and `nvm use 22.23.4`. On Windows PowerShell, use `npm.cmd` for the npm commands below.
 
-The distinct auth proxy/JWKS defaults are current behavior. An explicit
-`AUTH_SERVICE_URL` sets both to the same base URL. There is no separate JWKS URL env variable.
+1. Clone and install host dependencies:
 
-#### auth-service
+   ```sh
+   git clone https://github.com/baokimho/FitSupplyPro.git
+   cd FitSupplyPro
+   node -v # expected: v22.23.4
+   npm ci --include=dev
+   ```
 
-| Name | Required/default | Used for | Development Compose example |
-| --- | --- | --- | --- |
-| `NODE_ENV` | Optional; `development` | Runtime environment and Prisma client reuse | `development` |
-| `LOG_LEVEL` | Optional; `info` | Structured log threshold | `info` |
-| `PORT` | Optional; `3001` | HTTP listener | `3001` |
-| `GATEWAY_SECRET` | Required | Incoming internal-secret middleware, including `/jwks` | `change-me-for-local-development` |
-| `DATABASE_URL` | Required | Prisma PostgreSQL pool | `postgresql://fitsupply:change-me-for-local-development@postgres:5432/auth_db` |
-| `JWT_PRIVATE_KEY_BASE64` | Optional env; otherwise `keys/private.json`; key source required | RS256 signing and startup key import | `<base64-encoded-private-JWK>` |
-| `JWT_PUBLIC_KEY_BASE64` | Optional env; otherwise `keys/public.json`; key source required | Verification, startup key import, and `/jwks` | `<base64-encoded-public-JWK>` |
+2. Check Docker, then run the demo:
 
-#### catalog-service
+   ```sh
+   docker info --format '{{.ServerVersion}}'
+   npm run test:e2e -- --seed 20020
+   ```
 
-| Name | Required/default | Used for | Development Compose example |
-| --- | --- | --- | --- |
-| `NODE_ENV` | Optional; `development` | Runtime environment and Prisma client reuse | `development` |
-| `LOG_LEVEL` | Optional; `info` | Structured log threshold | `info` |
-| `PORT` | Optional; `3002` | HTTP listener | `3002` |
-| `GATEWAY_SECRET` | Required | Incoming internal-secret middleware | `change-me-for-local-development` |
-| `DATABASE_URL` | Required | Prisma PostgreSQL pool | `postgresql://fitsupply:change-me-for-local-development@postgres:5432/catalog_db` |
+   Start Docker Desktop first if needed; wait until the Docker check returns a server version. [`scripts/e2e.mjs`](scripts/e2e.mjs) builds shared code and runs three disposable stacks: synchronous checkout, async success and async decline. For each mode it runs the equivalent of:
 
-#### inventory-service
+   ```sh
+   docker compose -p fitsupply-e2e -f docker-compose.test.yml up -d --build --wait --wait-timeout 180
+   ```
 
-| Name | Required/default | Used for | Development Compose example |
-| --- | --- | --- | --- |
-| `NODE_ENV` | Optional; `development` | Runtime environment and Prisma client reuse | `development` |
-| `LOG_LEVEL` | Optional; `info` | Structured log threshold | `info` |
-| `PORT` | Optional; `3004` | HTTP listener | `3004` |
-| `GATEWAY_SECRET` | Required | Incoming internal-secret middleware | `change-me-for-local-development` |
-| `DATABASE_URL` | Required | Prisma PostgreSQL pool | `postgresql://fitsupply:change-me-for-local-development@postgres:5432/inventory_db` |
+   The runner selects each mode automatically, applies migrations through Compose jobs, seeds a test admin, and runs requests through Gateway at `http://localhost:3500`. Tests register customers and create categories, brands, published products, inventory and carts. The runner removes its `fitsupply-e2e` containers and volumes between modes and on exit; do not use that project for persistent data.
 
-#### order-service
+3. Observe the result:
 
-| Name | Required/default | Used for | Development Compose example |
-| --- | --- | --- | --- |
-| `NODE_ENV` | Optional; `development` | Runtime environment and Prisma client reuse | `development` |
-| `LOG_LEVEL` | Optional; `info` | Structured log threshold | `info` |
-| `PORT` | Optional; `3003` | HTTP listener | `3003` |
-| `GATEWAY_SECRET` | Required | Incoming middleware and outgoing internal HTTP calls | `change-me-for-local-development` |
-| `DATABASE_URL` | Required | Prisma PostgreSQL pool | `postgresql://fitsupply:change-me-for-local-development@postgres:5432/order_db` |
-| `CATALOG_SERVICE_URL` | Optional; `http://catalog-service:3002` | Product snapshots/validation | `http://catalog-service:3002` |
-| `INVENTORY_SERVICE_URL` | Optional; `http://inventory-service:3004` | Reserve/release/consume orchestration | `http://inventory-service:3004` |
-| `CART_SERVICE_URL` | Optional; `http://cart-service:3005` | Internal checkout cart access | `http://cart-service:3005` |
-| `RABBITMQ_URL` | Required for outbound lifecycle publication; async checkout also requires it | Durable Order Outbox publisher | `amqp://fitsupply:change-me-for-local-development@rabbitmq:5672` |
+   The [synchronous happy-path test](tests/e2e/purchase-lifecycle.e2e.test.ts#L303) buys **3 units at 12.50 each (37.50 total)**. Checkout returns `PENDING`, with stock 10 / reserved 3. An admin confirms simulated payment (`SUCCEEDED`), Order becomes `CONFIRMED`, and admin processing consumes the reservation (stock 7 / reserved 0). Shipment and Order are then advanced to `DELIVERED`, with customer shipping notifications verified. The async modes also exercise success, decline and duplicate event delivery. Successful completion prints passing Vitest summaries and exits 0; the recorded Phase 20 run passed 19 E2E tests.
 
-### Auth keys and JWKS
+   To inspect Gateway while a demo stack is running, use a second terminal:
 
-Provide a matching private/public **RSA JWK JSON** pair usable with JOSE `RS256`.
-Private JWK contains signing material; public JWK contains public `kty`, `n`, and
-`e`, with no private parameters. If supplying `kid`, use the same identifier on
-both keys: signing copies the private JWK's `kid`, and `/jwks` publishes the public
-JWK. JWT issuer `fitsupply-auth-service` and audience `fitsupply-api` are fixed in
-code, not configurable environment variables. Both keys are imported before auth
-listens; missing or malformed key sources fail startup. Supply a matching pair;
-startup imports alone do not prove that independently supplied keys match.
+   ```sh
+   curl http://localhost:3500/health
+   curl http://localhost:3500/ready
+   ```
 
-For each key, its env variable takes precedence over file fallback. Encode the
-whole UTF-8 JWK JSON as base64 and put the resulting single line in the variable.
-Literal multiline PEM, escaped `\n` PEM, base64 PEM, and a JWKS wrapper containing
-`keys` are not supported key representations. Placeholder key lines stay commented
-in the example; uncomment only after supplying actual local keys.
+   Expected HTTP `200` bodies: `{"status":"ok","service":"api-gateway"}` and `{"status":"ready","service":"api-gateway"}`. Gateway readiness is local process readiness, not an end-to-end dependency check. The URL stops responding after runner cleanup.
 
-To generate local values without writing private key files, run this from the
-repository root and store the output only in your ignored auth `.env`:
+For request shape reference, the E2E sends this authenticated checkout after adding a product with `POST /cart/items` and body `{"productId":"<product-id>","quantity":3}`:
 
-```powershell
-@'
-import { generateKeyPair, exportJWK } from "jose";
-const pair = await generateKeyPair("RS256", { extractable: true });
-for (const [name, key] of [["JWT_PRIVATE_KEY_BASE64", pair.privateKey], ["JWT_PUBLIC_KEY_BASE64", pair.publicKey]]) {
-  console.log(name + "=" + Buffer.from(JSON.stringify(await exportJWK(key))).toString("base64"));
+```http
+POST /order/orders/checkout
+Authorization: Bearer <customer-access-token>
+Content-Type: application/json
+Idempotency-Key: checkout-demo-1
+
+{
+  "cartItemIds": ["<cart-item-id>"],
+  "delivery": {
+    "recipientName": "Kim",
+    "contactPhone": "+358 40 1234567",
+    "addressLine1": "Aurakatu 1",
+    "city": "Turku",
+    "postalCode": "20100",
+    "countryCode": "FI"
+  }
 }
-'@ | node --input-type=module
 ```
 
-File fallback uses `keys/private.json` and `keys/public.json` relative to
-`process.cwd()`, with no env path override. Host npm workspace runs therefore use
-`apps/auth-service/keys/`; Docker's working directory is `/app`, so its fallback
-paths are `/app/keys/private.json` and `/app/keys/public.json`. Development Compose
-does not mount keys and the auth image does not copy them; environment-based keys
-are the simplest supported setup there. If using host fallback, keep private files
-outside tracked paths or explicitly locally ignore them before creating them;
-the repository's `.gitignore` does not ignore `keys/`.
+IDs and tokens come from earlier API responses; this is a payload reference, while the E2E prepares everything for the runnable demo. Default-flow payment creation is `POST /payment/payments` with customer JWT, its own `Idempotency-Key` and `{"orderId":"<order-id>"}`; simulated success is admin-only `PATCH /payment/payments/:id/confirm` with no body.
 
-Test Compose mounts `tests/fixtures/auth-keys` read-only at `/app/keys`; these are
-public **test-only credentials**, never development/production keys. See
-[test stack documentation](docker/postgres-test/compose-test-environment.md).
+For a persistent local stack, fill `.env.compose` using [local configuration and Auth key generation](docs/local-development.md#configuration), then run Docker separately:
 
-### Internal authentication and sensitive values
-
-The exact variable is `GATEWAY_SECRET`, not `INTERNAL_SERVICE_SECRET`. All five
-services require it. Gateway sends `x-internal-secret` to downstream services and
-JWKS; order sends it to catalog/inventory/cart. Receivers validate
-the same header. Match the secret across every communicating service, including
-the other implemented services in full Compose. This does not replace user JWT,
-role, or ownership checks. Scoped `/health` and `/ready` probes are safe and public;
-other domain routes still require the secret.
-
-Real database passwords, internal secrets, and private keys belong in ignored
-local env files or deployment secret management, never committed files. Base64
-is encoding, not encryption. Examples contain public placeholders only; public
-keys are not confidential, but must correspond to the configured private key.
-
-### Prisma tooling and test configuration
-
-Auth/catalog/inventory/order `prisma.config.ts` also reads `DATABASE_URL` and
-optional `SHADOW_DATABASE_URL`. The latter is tooling-only, has no configured
-default, and is not a typed runtime variable. It is a sensitive PostgreSQL URL,
-for example `postgresql://fitsupply:change-me-for-local-development@localhost:5433/auth_shadow_db`
-(replace the database name per service). Use a separate disposable shadow database
-when needed by Prisma migration tooling; do not point it at development data.
-`migrate deploy` does not require it. Example lines remain commented.
-
-`docker/postgres/.env.example` documents development `POSTGRES_USER=fitsupply`,
-`POSTGRES_DB=fitsupply`, and sensitive `POSTGRES_PASSWORD` placeholder. These are
-Postgres container inputs, not service runtime variables. Compose's existing
-healthcheck/init SQL determines the user/database names, not service defaults.
-
-Test Compose supplies `NODE_ENV=test`, the same internal service ports, container
-URLs, `GATEWAY_SECRET=fitsupply_test_internal_secret`, and
-`postgresql://fitsupply_test:fitsupply_test@postgres-test:5432/<service>_test_db`
-for each database service. It publishes gateway `localhost:3500`; the DB-only
-test Compose publishes Postgres `localhost:55433`. Test values are public local
-fixtures. Test stacks do not load development `.env` files.
-
-| Tool/test variable | Default or runner value | Purpose/format | Sensitive? |
-| --- | --- | --- | --- |
-| `TEST_DATABASE_HOST` | `localhost` | DB preparation host | No |
-| `TEST_DATABASE_PORT` | `55433` | DB preparation TCP port | No |
-| `AUTH_DATABASE_URL`, `CATALOG_DATABASE_URL`, `INVENTORY_DATABASE_URL`, `ORDER_DATABASE_URL` | Matrix sets `postgresql://fitsupply_test:fitsupply_test@localhost:55433/<service>_test_db` | Integration helpers' service-specific PostgreSQL URLs | Yes; public test credentials here |
-| `API_GATEWAY_URL` | `http://localhost:3500` | E2E HTTP base URL | No |
-| `E2E_ADMIN_EMAIL` | `admin.e2e@fitsupply.test` | E2E seeded admin email | No; test identity |
-| `E2E_ADMIN_PASSWORD` | `AdminE2E!12345` | E2E seeded admin password | Yes; public test credential here |
-
-`scripts/prepare-test-dbs.mjs` supplies runtime `DATABASE_URL` and tooling
-`SHADOW_DATABASE_URL` for each Prisma CLI invocation; the test shadow database is
-`fitsupply_test`. `TEST_DATABASE_HOST/PORT` only change preparation targeting, not
-the matrix's fixed integration URLs. `npm run test:integration` prepares test DBs
-and injects the matrix URLs and test secret. `npm run test:e2e` fixes the gateway
-URL and admin values shown above, seeds that identity, and uses the isolated test
-Compose keys. E2E env overrides apply when invoking the test directly, not the
-wrapper's seeded identity. No test variables belong in production service env files.
-
-## Phase 1 Backend Hardening
-
-Phase 1 is complete for api-gateway, auth-service, catalog-service,
-inventory-service, and order-service: consistent API error contract, hardened
-shared middleware, validated config primitives, typed service-local config,
-standardized environment examples/documentation, shared structured logging, and
-five-service logging migration. Phase 1 checkpoint: 278 unit, 92 integration, and
-3 Docker E2E tests passed; typecheck, lint, build, and Compose configuration passed.
-All five scoped services were healthy during E2E; disposable test stacks are
-removed by the existing runners. Phase 2 reliability work is documented below.
-
-### Error handling
-
-Use the HTTP error classes exported by `@shared/utils`, defined in
-`packages/shared/src/errors/httpErrors.ts`. Controllers forward failures through
-`wrapAsync` or Express 5 async handling; avoid logging the same exception again
-in each layer. The shared handler maps expected errors to their status/code and
-unexpected errors to 500 / `INTERNAL_ERROR`. Responses retain the nested
-`{ error: { code, message, details? } }` envelope. Put only public, safe domain
-context in `details`; internal diagnostics belong in the error's `cause`, never
-response details.
-
-### Logging
-
-Pino is owned by `packages/shared`. Each scoped service's `src/logger.ts` creates
-its own instance from `createLogger`, using service identity, validated
-`config.nodeEnv`, and `config.logLevel`. Application modules import that local
-logger; use child loggers for useful operation context. JSON goes to stdout with
-`service`, `environment`, numeric Pino `level`, `time`, and `msg`. No transport
-or pretty-printing dependency is required.
-
-`LOG_LEVEL` defaults to `info`; allowed values appear in the configuration tables.
-Use debug for diagnostics/expected rejection context, info for startup and HTTP
-completion, warn for recoverable background/notification failures, error for
-request/proxy failures, and fatal for failed startup.
-
-```ts
-import { logger } from "./logger.js";
-
-logger.info({ port }, "service started");
-logger.error({ err }, "operation failed");
+```sh
+docker compose --env-file .env.compose config --quiet
+docker compose --env-file .env.compose up -d --build --wait --wait-timeout 180
+curl http://localhost:3000/health
 ```
 
-Entrypoints install `httpLogger(logger)` before body parsing/auth and
-`createErrorHandler(logger)` after routes. Completion events include method,
-original path without query/fragment, statusCode, and durationMs. Each service
-hop has its own completion event. Expected 4xx errors have debug context only;
-5xx failures retain internal Error diagnostics separately from safe responses.
+Main Compose exposes Gateway at `127.0.0.1:3000` by default, applies migrations and does not seed demo data. See [development/watch mode and ports](docs/phase20-docker-hardening.md#9-exposed-ports-and-development-workflow).
 
-Never log entire config, environment, bodies, headers, upstream response payloads,
-passwords, JWTs, cookies, gateway secrets, database credentials, or RSA key material.
-The factory uses Pino redaction for known sensitive fields at root and within two
-object levels, including child bindings and request-shaped objects. Error
-serialization keeps type/message/stack (including cause diagnostics), omits
-arbitrary attached payloads, and masks credential URLs, bearer text, and PEM key
-blocks. This is defense in depth, not arbitrary recursive/text sanitization: use
-allowlisted context and keep secrets out of messages and arbitrary field names.
+## Testing and limits
 
-Scoped runtime source has no `console.*`; its only `process.env` reads are the
-five `src/config/index.ts` boundaries. Scripts/seeds, tests, generated Prisma code,
-and the four unscoped services remain outside this migration. The default shared
-`errorHandler` retains its console fallback for those legacy consumers; scoped
-services use `createErrorHandler(logger)`. Shared JWT/gateway-secret compatibility
-exports, Prisma tooling, and shared test helpers retain intentional environment reads.
+[Phase 20 verification in TESTING.md](TESTING.md#phase-20-verification-2026-11-02) records **349 integration tests and 19 E2E tests passed on 2 November 2026 (2026-11-02)**: 11 synchronous, 5 async-success and 3 async-decline E2E cases. These are results of that recorded run, not a claim that every checkout of the repository has been reverified.
 
-Correlation, health/readiness, and graceful shutdown were deferred from Phase 1
-and are now covered by Phase 2. Tracing platforms, OpenTelemetry, metrics, retries,
-circuit breakers, and messaging/outbox/saga remain deferred.
-
-## Phase 2 Reliability Foundation
-
-Phase 2 is complete for gateway, auth, catalog, inventory, and order. Final
-regression: 326 unit, 93 integration, and 4 Docker E2E tests passed; typecheck,
-lint, build, and Compose configuration passed. All five services were ready/healthy;
-real SIGTERM/SIGINT checks completed without forced kill. Phase 3 has not started.
-No new config variables, services, RabbitMQ, or OpenTelemetry were introduced.
-
-Correlation uses `x-request-id` (one inbound HTTP hop) and `x-trace-id` (one
-synchronous workflow). IDs must be UUIDs: 36 characters, no whitespace/control
-characters, and no repeated header values. Invalid/missing values are replaced.
-The gateway accepts a valid client request ID but always creates a fresh trace ID.
-Each outgoing call gets a new request ID; internal services preserve its trace ID.
-The gateway returns its own `x-request-id`, exposed through CORS, including proxy
-responses. Trace IDs are internal and are not returned as response headers.
-
-Shared `correlationMiddleware` runs before HTTP logging/body parsing/auth.
-`AsyncLocalStorage` isolates context across asynchronous order helpers without
-changing business signatures; request typing also exposes `req.correlation`.
-Shared logger instances automatically include request/trace fields inside request
-context. Completion, error, and gateway proxy logs retain explicit request context.
-Gateway proxies, JWKS loading, and existing order downstream calls forward it.
-Background/process logs have no fabricated request IDs. This is correlation only;
-no span IDs, OpenTelemetry, or tracing platform is introduced.
-Correlation is guaranteed across scoped hops. Unscoped legacy intermediates may
-start a new trace when calling scoped services; their migration is outside Phase 2.
-
-`/health` returns 200 `{ status: "ok", service }` when the process can respond;
-it never checks databases/downstream services. `/ready` returns 200
-`{ status: "ready", service }` or 503 `{ status: "not_ready", service }`.
-Gateway readiness is local only. Auth/catalog/inventory/order readiness runs
-read-only `SELECT 1` against its own database; downstream outages remain runtime
-failures, not cascading readiness failures. Probes run before business auth and
-never expose internal URLs or dependency diagnostics. Readiness responses have a
-fixed 3-second deadline; it bounds the response, not driver query cancellation.
-Test Compose uses `/ready` for scoped startup ordering/availability checks.
-Gateway Helmet/CORS runs before probes and the drain guard, so security headers
-and browser access to `x-request-id` apply consistently to every gateway response.
-
-Scoped services handle SIGTERM/SIGINT through shared `installShutdown`: readiness
-turns false first, new business work is rejected, the HTTP server drains, then
-Prisma and its owned PostgreSQL pool close. Auth's cleanup timer stops before
-draining. Repeated signals share one shutdown. A fixed 8-second deadline covers
-drain and cleanup; timeout/failure exits non-zero, normal shutdown exits naturally
-with code 0 after resources close. No shutdown environment variable is added.
-
-Runtime images execute compiled Node as PID 1; migration jobs are separate.
-Development Compose uses Node/TSX watch with init for watcher child processes.
-Host `npm run dev --workspace <service>` still offers watch mode. Compose stop
-grace is 15 seconds, exceeding the 8-second application deadline.
-Process lifecycle logs include service/signal, without
-invented request IDs.
-Readiness handlers reached during drain return 503; after the listener closes,
-new connections are refused rather than receiving an HTTP probe response.
-
-## Docker Notes
-
-One root Dockerfile builds all nine services using `SERVICE` and `runtime`,
-`migration`, or `development` targets. Both dependency installs use `npm ci`.
-Clients are generated inside Linux builds; runtime contains compiled output and
-selected production dependencies. Dedicated migration jobs execute locked Prisma
-`migrate deploy` before dependent applications start. No startup seeds run.
-
-```bash
-docker build --build-arg SERVICE=catalog-service --target runtime -t fitsupply-catalog .
-npm run test:docker
+```sh
+npm run test:unit                       # no database or broker
+npm run test:integration -- --seed 20020 # disposable PostgreSQL / RabbitMQ
+npm run test:e2e -- --seed 20020         # full disposable service stacks
 ```
 
-Do not use `npx prisma generate` in Dockerfiles because it can download an unrelated Prisma version if the local binary is not resolved.
+This is a **local backend project with a simulated payment provider**. No storefront, live payment processing or external deployment is claimed. RabbitMQ delivery is at least once; deduplication protects business effects, and exhausted/invalid messages can require operator recovery. Shipping uses manual/admin commands, not a carrier integration.
 
-## Generated Prisma Clients
+Detailed references:
 
-Several services currently have `apps/*/src/generated/prisma` committed. This is the current repository state and is left intact for freeze stability.
-
-Docker ignores host-generated clients and regenerates them from schema. Committed
-clients remain for existing host/test workflows; removing them is not required
-for Docker correctness.
-
-## Test Coverage
-
-Current meaningful coverage:
-
-- Gateway security integration tests for RBAC, internal route blocking, and trusted header sanitization.
-- Inventory integration tests for reserve/release/consume idempotency and stock constraints.
-- Cart integration tests for version behavior.
-- Order integration tests for checkout idempotency, inventory reservation, and compensation behavior.
-- Payment tests cover lifecycle, provider receipts, authoritative amounts, idempotent commands, multi-instance races, migration upgrades and provider/DB/Order recovery.
-- Shipping integration tests for one shipment per order, snapshot copying, status transitions, and notifications.
-- Root E2E covers purchase lifecycle, payment failure with explicit Order cancellation, fresh-attempt retry, duplicate success/refund and gateway security boundaries.
-
-Phase 16 added dedicated Auth, Catalog and Notification API/persistence suites. Phase 17 adds Notification policy, delivery, Inbox and real broker coverage, plus sync outage and async delivery E2E checks. See [TESTING.md](TESTING.md) for current commands and verification counts.
-
-## Deferred Operational Work
-
-Backend feature work should pause after freeze. Next work should focus on DevOps and operational maturity:
-
-- CI/CD pipeline.
-- Deployment manifests/infrastructure.
-- Observability, logging, health checks, and runbooks.
-- Deployment documentation.
-
-Do not claim deployment, CI/CD, Kubernetes, Terraform, cloud hosting, or Stripe are implemented until they exist in the repository.
-
-## RabbitMQ foundation (Phase 5)
-
-RabbitMQ infrastructure and delivery primitives are available. Checkout remains
-synchronous by default; Inventory/Payment checkout consumers are opt-in.
-Notification always consumes lifecycle events and sends through its DB-polled
-worker. Phase 6 provides typed, validated integration contracts; see
-[Integration events](docs/phase6-integration-events.md) for envelope, payloads,
-correlation/causation, versions and serialization. See
-[RabbitMQ fundamentals](docs/phase5-rabbitmq-fundamentals.md) for setup, exact
-topology, confirms, ACK/NACK, prefetch, DLQs, lifecycle and deferred guarantees.
-Configure `.env.compose`, then run the development override with `up -d --wait rabbitmq`
-to publish loopback broker ports. Root `.env.example` documents opt-in host client
-settings. Integration tests own a separate disposable broker on port 5673.
-
-Phase 7 adds feature-gated event-driven checkout for Order, Inventory and Payment.
-Default remains synchronous. See [Async checkout](docs/phase7-event-driven-checkout.md)
-for enablement, pending HTTP responses, choreography, idempotency, compensation,
-DLQ policy and remaining DB/broker atomicity limits. `npm run test:e2e` now verifies
-both synchronous and async success/decline stacks with disposable RabbitMQ.
-
-Phase 8 adds Order-owned durable checkout coordination and explicit refund/release
-progress. Payment starts from coordinator requests; failed compensation remains
-observable and recoverable by source replay. See [Checkout Saga](docs/phase8-checkout-saga.md)
-for state transitions, coordinated rollout, internal status query and remaining
-Phase 9 publication gap. Synchronous default and existing domain guards remain.
-
-Phase 9 closes local database/publication gaps with service-owned transactional
-Outboxes in Order, Inventory and Payment. Confirmed dispatch retries pending events
-and reconnects after broker loss. See [Transactional Outbox](docs/phase9-transactional-outbox.md)
-for atomic boundaries, at-least-once semantics, rollout and remaining limits.
-
-Phase 10 evolves checkout receipts into durable service-local Inboxes and commits
-Payment financial outcomes, receipt and Outbox together. See
-[Idempotency and transactional Inbox](docs/phase10-idempotency.md) for consumer/HTTP
-audit, uniqueness, provider preparation, recovery algorithm and limitations.
-Synchronous checkout remains default; async checkout remains opt-in.
-
-Phase 11 adds explicit dependency deadlines, safe bounded retries with exponential
-backoff/jitter, shutdown cancellation and retry diagnostics. Gateway never retries
-requests; operation/event/provider identities survive retries. See
-[Failure handling and resilience](docs/phase11-resilience.md) for audit, timeout
-and retry matrices, ownership, circuit-breaker decision and remaining limits.
-
-Phase 12 adds durable delivery budgets, confirmed DLQ quarantine, and explicit
-operator inspection/replay with immutable event identity. See
-[DLQ recovery and replay](docs/phase12-dlq-recovery.md) for failure policy,
-`npm run dlq` commands, crash-window guarantees, repair semantics and limitations.
-No automatic DLQ draining; synchronous checkout remains default.
-
-Phase 13 hardens the existing Gateway trust boundary: explicit header forwarding,
-request limits, configured CORS, socket-IP rate limits and bounded proxy responses.
-See [API Gateway hardening](docs/phase13-api-gateway-hardening.md) for the audit,
-configuration, failure semantics and deployment limitations. Auth and checkout
-contracts remain covered.
-
-Phase 14 strengthens scrypt credentials, strict JWT claims, Auth-only signing-key
-rotation, bounded Gateway JWKS refresh and existing refresh-token state. See
-[Auth improvements](docs/phase14-auth-improvements.md) for token contracts,
-coordinated rollout, rotation/retirement, revocation and remaining limits.
-## Phase 15 observability
-
-All services expose internal, secret-protected `GET /metrics` with Prometheus HTTP/dependency/messaging metrics and Node runtime measurements. OpenTelemetry spans propagate W3C context through HTTP and RabbitMQ; persisted Outbox context links later dispatches across restarts. Existing UUID correlation and checkout behavior remain unchanged.
-
-See [observability architecture and operating semantics](docs/phase15-observability.md) for metric ownership/cardinality, exporter configuration, Outbox migrations, failure isolation and shutdown. Configure optional `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` per service; no tracing backend is required for readiness.
-## Phase 16 testing strategy
-
-Testing follows four ownership layers: pure unit, service/API component, real database/broker infrastructure, and critical checkout E2E. Root and workspace commands share one runner; use `npm test -- --seed 16016` or `npm run test:e2e -- --seed 16016` for reproducible order checks. `node scripts/test-matrix.mjs all --list` inventories suites without starting infrastructure.
-
-See [Phase 16 strategy](docs/phase16-testing-strategy.md) for guarantee matrix, transaction/idempotency evidence, process-crash recovery, fixtures and intentional limits. [TESTING.md](TESTING.md) records executed verification. No business/runtime contracts changed.
-
-## Phase 17 outbound notifications
-
-Notification consumes existing `order.confirmed` / `order.cancelled` facts into an
-atomic Inbox/Notification/EMAIL delivery transaction. A separate worker claims
-durable rows, applies bounded retries and uses stable fake-provider identities.
-Order no longer calls Notification over HTTP; Shipping's distinct legacy in-app
-intake and existing read APIs remain. See [Notification architecture](docs/phase17-notification-service.md)
-for concurrency, recovery, observability, configuration and external email ambiguity.
+- [Local development, configuration and Auth keys](docs/local-development.md), [Compose inputs](.env.compose.example), [migration and persistence model](docs/phase20-docker-hardening.md#8-migration-model).
+- [Order failure/recovery](docs/phase3-order-domain.md#failure-and-recovery), [payment guarantees and limits](docs/phase4-payment-domain.md), [DLQ inspection/replay](docs/phase12-dlq-recovery.md), [observability](docs/phase15-observability.md).
+- [Testing strategy and guarantee ownership](docs/phase16-testing-strategy.md), [verification history](TESTING.md), [phase-by-phase design history](docs/).
+- [CI architecture and findings](docs/phase21-continuous-integration.md), [release/deployment recovery runbook and limits](docs/phase22-continuous-delivery.md).
