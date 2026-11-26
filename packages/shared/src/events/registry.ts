@@ -3,9 +3,11 @@ import { eventUuidSchema, integrationEventEnvelopeSchema } from "./envelope.js";
 
 const userIdSchema = z.string().min(1).refine((value) => value.trim().length > 0, "User id must not be blank");
 const quantitySchema = z.number().int().positive().max(2_147_483_647);
+// Product snapshots can contain IDs from the local catalog and storefront seeds.
+const productIdSchema = z.union([eventUuidSchema, z.string().max(128).regex(/^(?:prod_|storefront-demo-)[a-z0-9]+(?:[-_][a-z0-9]+)*$/)]);
 // Canonical decimal string, matching current Decimal(10,2); never float money.
 const moneySchema = z.string().regex(/^(?:0|[1-9]\d{0,7})\.\d{2}$/);
-const itemsSchema = z.array(z.object({ productId: eventUuidSchema, quantity: quantitySchema }))
+const itemsSchema = z.array(z.object({ productId: productIdSchema, quantity: quantitySchema }))
   .min(1).refine((items) => new Set(items.map((item) => item.productId)).size === items.length,
     "Products must be aggregated before publication");
 const reservationDataSchema = z.object({ orderId: eventUuidSchema, reservations: itemsSchema });
@@ -26,7 +28,7 @@ function eventSchema<T extends string, S extends string, D extends z.ZodType>(ev
 export const integrationEventRegistry = Object.freeze([
   eventSchema("inventory.reserved", "inventory-service", reservationDataSchema),
   eventSchema("inventory.reservation_failed", "inventory-service", z.object({
-    orderId: eventUuidSchema, productId: eventUuidSchema, quantity: quantitySchema,
+    orderId: eventUuidSchema, productId: productIdSchema, quantity: quantitySchema,
     reason: z.enum(["INSUFFICIENT_STOCK", "PRODUCT_NOT_FOUND"]),
   })),
   eventSchema("inventory.released", "inventory-service", reservationDataSchema),

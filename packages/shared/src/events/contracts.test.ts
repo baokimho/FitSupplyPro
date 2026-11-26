@@ -65,7 +65,7 @@ describe("registered business facts", () => {
       }
       for (const field of ["orderId", "paymentId", "productId", "shipmentId"]) {
         if (field in payloads[eventType]) {
-          it(`requires UUID ${field}`, () => {
+          it(`rejects invalid ${field}`, () => {
             invalidPayload(eventType, { ...payloads[eventType], [field]: "invalid" });
           });
         }
@@ -102,6 +102,16 @@ describe("registered business facts", () => {
       }
     });
   }
+
+  it.each(["storefront-demo-strength-01", "prod_whey_a"])("round-trips seeded product ID %s", (productId) => {
+    const items = [{ productId, quantity: 1 }];
+    const cancelled = event("order.cancelled", { ...order, items });
+    expect(deserializeIntegrationEvent(serializeIntegrationEvent(parseIntegrationEvent(cancelled)))).toEqual(cancelled);
+    expect(parseIntegrationEvent(event("inventory.released", { orderId, reservations: items })).data)
+      .toEqual({ orderId, reservations: items });
+    expect(parseIntegrationEvent(event("inventory.reservation_failed", { ...payloads["inventory.reservation_failed"], productId })).data)
+      .toMatchObject({ productId });
+  });
 
   it.each([0, -1, 1.5, "2", 2_147_483_648])("rejects invalid failed reservation quantity %s", (quantity) => {
     invalidPayload("inventory.reservation_failed", { ...payloads["inventory.reservation_failed"], quantity });

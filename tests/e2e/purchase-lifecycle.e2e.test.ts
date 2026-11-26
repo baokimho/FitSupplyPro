@@ -83,7 +83,7 @@ async function login(email: string, password: string): Promise<AuthSession> {
   });
 }
 
-async function createCatalog(adminToken: string, suffix: string) {
+async function createCatalog(adminToken: string, suffix: string, seededProductId?: string) {
   const category = await requestJson<{ data: { id: string } }>("POST", "/catalog/categories", {
     token: adminToken,
     body: {
@@ -112,17 +112,24 @@ async function createCatalog(adminToken: string, suffix: string) {
       brandId: brand.data.id,
     },
   });
-  await requestJson("PATCH", `/catalog/products/${product.data.id}/publish`, { token: adminToken, expected: 200 });
+  if (seededProductId) {
+    execFileSync("docker", ["compose", "-p", "fitsupply-e2e", "-f", "docker-compose.test.yml", "exec", "-T", "postgres-test",
+      "psql", "-U", "fitsupply_test", "-d", "catalog_test_db", "-v", "ON_ERROR_STOP=1",
+      "-v", `current_id=${product.data.id}`, "-v", `seeded_id=${seededProductId}`, "-f", "-"],
+    { input: `UPDATE "Product" SET id = :'seeded_id' WHERE id = :'current_id';`, timeout: 10000 });
+  }
+  const productId = seededProductId ?? product.data.id;
+  await requestJson("PATCH", `/catalog/products/${productId}/publish`, { token: adminToken, expected: 200 });
   await requestJson("POST", "/inventory", {
     token: adminToken,
     body: {
-      productId: product.data.id,
+      productId,
       stock: 10,
       lowStockThreshold: 1,
     },
   });
 
-  return product.data.id;
+  return productId;
 }
 
 async function checkout(customerToken: string, productId: string, suffix: string, delivery: Delivery) {
@@ -228,7 +235,7 @@ describe("cross-service purchase lifecycle through api-gateway", () => {
     const admin = adminSession;
     const customer = customerSession;
     const other = otherSession;
-    const productId = await createCatalog(admin.accessToken, suffix);
+    const productId = await createCatalog(admin.accessToken, suffix, "storefront-demo-strength-01");
     const delivery = { recipientName: "Order Domain", contactPhone: "+358 40 1234567", addressLine1: "Street 1", city: "Helsinki", postalCode: "00100", countryCode: "FI" };
     const create = () => requestJson<{ id: string; status: string; userId: string; totalAmount: number; items: Array<{ quantity: number }> }>("POST", "/order/orders", {
       token: customer.accessToken,
