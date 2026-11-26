@@ -21,7 +21,8 @@ function origin(name: string, value: string) {
 
 export function loadConfig(env: NodeJS.ProcessEnv) {
   const nodeEnv = parseNodeEnv("NODE_ENV", env.NODE_ENV, "development");
-  const corsOrigins = (env.CORS_ALLOWED_ORIGINS ?? (nodeEnv === "production" ? "" : "http://localhost:5173,http://localhost:3000"))
+  const corsOrigins = (env.CORS_ALLOWED_ORIGINS ?? (nodeEnv === "production" ? "" :
+    "http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173,http://localhost:3000"))
     .split(",").filter(Boolean).map((value) => new URL(origin("CORS_ALLOWED_ORIGINS", value)).origin);
   if (nodeEnv === "production" && !env.CORS_ALLOWED_ORIGINS) requireEnvString("CORS_ALLOWED_ORIGINS", env.CORS_ALLOWED_ORIGINS);
   const serviceUrl = (name: string, fallback: string) => origin(name,

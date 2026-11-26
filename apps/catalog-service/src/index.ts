@@ -8,6 +8,7 @@ import { installShutdown, shutdownGuard, correlationMiddleware, httpLogger, crea
 import categoryRoutes from "./routes/categories.route.js";
 import brandRoutes from "./routes/brands.route.js";
 import productRoutes from "./routes/products.route.js";
+import storefrontRoutes from "./routes/storefront.route.js";
 import { connectDb } from "./config/connect-db.js";
 
 
@@ -20,8 +21,9 @@ app.use(healthRouter);
 app.use(shutdownGuard(readiness));
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: 1_048_576 }));
 app.use(createGatewaySecretMiddleware(config.gatewaySecret));
+app.use(storefrontRoutes);
 app.use(categoryRoutes);
 app.use(brandRoutes);
 app.use(productRoutes);

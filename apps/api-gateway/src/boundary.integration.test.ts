@@ -161,6 +161,35 @@ describe("real Gateway HTTP boundary", () => {
     expect(response.body.headers).not.toHaveProperty("transfer-encoding");
   });
 
+  it.each([
+    "/products", "/products/product-1", "/categories", "/categories/category-1", "/brands", "/brands/brand-1", "/images/strength-01.jpg",
+  ])("allows anonymous storefront catalog %s without forwarding client authority", async (path) => {
+    const response = await request(app).get(`/catalog/storefront${path}`).set("authorization", "Bearer unverified")
+      .set("x-user-id", "attacker").set("x-user-role", "ADMIN").set("x-internal-secret", "spoofed").expect(200);
+    expect(response.body.url).toBe(`/storefront${path}`);
+    expect(response.body.headers["x-internal-secret"]).toBe("gateway-test-secret");
+    for (const name of ["x-user-id", "x-user-role", "authorization"]) expect(response.body.headers).not.toHaveProperty(name);
+  });
+
+  it("limits anonymous catalog access to the dedicated read routes", async () => {
+    const count = seen.length;
+    for (const path of ["/catalog/products", "/catalog/categories", "/catalog/brands", "/catalog/metrics", "/catalog/storefront/products/product-1/publish"]) {
+      await request(app).get(path).expect(401);
+    }
+    await request(app).post("/catalog/storefront/products").send({ name: "forged" }).expect(401);
+    await request(app).post("/catalog/storefront/images/strength-01.jpg").expect(401);
+    await request(app).delete("/catalog/storefront/products/product-1").expect(401);
+    expect(seen).toHaveLength(count);
+    await request(app).get("/catalog/products?isPublished=false").set("authorization", `Bearer ${admin}`).expect(200);
+  });
+
+  it("supports anonymous catalog HEAD after canonical path normalization", async () => {
+    await request(app).head("/catalog/storefront/%70roducts/product-1").expect(200);
+    expect(seen[seen.length - 1]?.url).toBe("/storefront/products/product-1");
+    await request(app).get("/catalog/%69nternal/secret").expect(401);
+    await request(app).get("/catalog/%69nternal/secret").set("authorization", `Bearer ${token}`).expect(403);
+  });
+
   it("Expect cannot bypass proxy identity, body forwarding or deadline hooks", async () => {
     const response = await request(app).post("/cart/echo").set("Authorization", `Bearer ${token}`)
       .set("Expect", "100-continue").set("x-user-id", "attacker").send({ value: 1 }).expect(200);

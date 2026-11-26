@@ -15,7 +15,7 @@ beforeAll(async () => {
   process.env.DATABASE_URL = databaseUrl; process.env.GATEWAY_SECRET = secret;
   const database = await import("./config/db.js"); prisma = database.default; close = database.closeDb;
   app = express(); app.use(express.json(), createGatewaySecretMiddleware(secret));
-  app.use((await import("./routes/products.route.js")).default, errorHandler);
+  app.use((await import("./routes/products.route.js")).default, (await import("./routes/storefront.route.js")).default, errorHandler);
 });
 const clean = () => cleanupDatabase("catalog_test_db", databaseUrl, { execute: async (sql) => { await prisma.$executeRawUnsafe(sql); } });
 beforeEach(async () => {
@@ -50,6 +50,24 @@ it("service conflicts and database uniqueness both prevent duplicate product ide
   await request(app).post("/products").set("x-internal-secret", secret).send({ ...product, slug: "another-slug" }).expect(409);
   await expect(prisma.product.create({ data: { ...product, id: randomUUID() } })).rejects.toMatchObject({ code: "P2002" });
   expect(await prisma.product.count()).toBe(1);
+});
+it("public catalog excludes drafts from list, totals and detail while protected reads retain them", async () => {
+  const draft = await prisma.product.create({ data: product });
+  const visible = await prisma.product.create({ data: {
+    ...product, id: randomUUID(), slug: `${product.slug}-visible`, sku: `${product.sku}-visible`, isPublished: true,
+  } });
+  const response = await request(app).get("/storefront/products?isPublished=false&limit=1")
+    .set("x-internal-secret", secret).set("x-user-role", "ADMIN").expect(200);
+  expect(response.body.data).toMatchObject([{ id: visible.id, isPublished: true }]);
+  expect(response.body.pagination).toMatchObject({ totals: 1, totalPages: 1 });
+  await request(app).get(`/storefront/products/${draft.id}`).set("x-internal-secret", secret).expect(404);
+  await request(app).head(`/storefront/products/${draft.id}`).set("x-internal-secret", secret).expect(404);
+  const detail = await request(app).get(`/storefront/products/${visible.id}`).set("x-internal-secret", secret).expect(200);
+  expect(detail.body.data).toMatchObject({ id: visible.id, price: "19.99" });
+  const protectedDrafts = await request(app).get("/products?isPublished=false").set("x-internal-secret", secret).expect(200);
+  expect(protectedDrafts.body.data).toMatchObject([{ id: draft.id, isPublished: false }]);
+  await request(app).get(`/products/${draft.id}`).set("x-internal-secret", secret).expect(200);
+  await request(app).get("/storefront/products").expect(403);
 });
 it("missing and deleted references cannot leave dangling Catalog products", async () => {
   await request(app).post("/products").set("x-internal-secret", secret).send({ ...product, categoryId: "missing" }).expect(404);

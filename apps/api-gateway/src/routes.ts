@@ -22,6 +22,7 @@ import { shippingProxy } from "./proxy/shippingProxy.proxy.js";
 import { createErrorHandler } from "@shared/utils";
 import { logger } from "./logger.js";
 import { blockInternalRoute, requireRole } from "./middleware/accessControl.middleware.js";
+import { catalogAccess } from "./middleware/catalogAccess.middleware.js";
 
 const router = Router();
 const requireAdmin = requireRole("ADMIN");
@@ -60,7 +61,7 @@ router.patch("/payment/payments/:id/fail", authMiddleware, requireAdmin);
 router.patch("/payment/payments/:id/refund", authMiddleware, requireAdmin);
 router.post("/shipping/shipments", authMiddleware, requireAdmin);
 router.patch("/shipping/shipments/:id/status", authMiddleware, requireAdmin);
-router.use("/catalog", authMiddleware, blockInternalRoute, catalogLimiter, catalogProxy);
+router.use("/catalog", catalogAccess, blockInternalRoute, catalogLimiter, catalogProxy);
 router.use("/inventory", authMiddleware, blockInternalRoute, inventoryLimiter, inventoryProxy);
 router.use("/cart", authMiddleware, blockInternalRoute, cartLimiter, cartProxy);
 router.use("/order", authMiddleware, blockInternalRoute, orderLimiter, orderProxy);

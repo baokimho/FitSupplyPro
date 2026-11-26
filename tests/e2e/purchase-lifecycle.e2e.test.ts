@@ -182,6 +182,61 @@ describe("cross-service purchase lifecycle through api-gateway", () => {
     for (const session of [customerSession, otherSession]) await requestJson("DELETE", "/cart", { token: session.accessToken });
   });
 
+  it("guests browse published catalog without acquiring draft or mutation access", async () => {
+    const suffix = `public-${Date.now()}`;
+    const productId = await createCatalog(adminSession.accessToken, suffix);
+    const product = await requestJson<{ data: { id: string; categoryId: string; brandId: string } }>("GET", `/catalog/products/${productId}`, { token: adminSession.accessToken });
+    const draft = await requestJson<{ data: { id: string } }>("POST", "/catalog/products", {
+      token: adminSession.accessToken,
+      body: { name: `Hidden ${suffix}`, slug: `hidden-${suffix}`, sku: `hidden-${suffix}`, description: "Unpublished draft",
+        price: 9.99, categoryId: product.data.categoryId, brandId: product.data.brandId, isPublished: false },
+    });
+    const spoofed = { "x-user-id": adminSession.user.id, "x-user-role": "ADMIN", "x-internal-secret": "spoofed" };
+    const result = await requestJson<{ data: Array<{ id: string; isPublished: boolean }>; pagination: { totals: number } }>("GET",
+      `/catalog/storefront/products?search=${suffix}&isPublished=false`, { headers: spoofed });
+    expect(result.data).toMatchObject([{ id: productId, isPublished: true }]);
+    expect(result.pagination.totals).toBe(1);
+    const visible = await requestJson<{ data: { id: string; price: string } }>("GET", `/catalog/storefront/products/${productId}`);
+    expect(visible.data).toMatchObject({ id: productId, price: "12.5" });
+    await requestJson("GET", `/catalog/storefront/products/${draft.data.id}`, { headers: spoofed, expected: 404 });
+    await requestJson("GET", `/catalog/storefront/categories/${product.data.categoryId}`);
+    await requestJson("GET", `/catalog/storefront/brands/${product.data.brandId}`);
+    await requestJson("GET", "/catalog/products", { expected: 401 });
+    await requestJson("POST", "/catalog/products", { body: {}, headers: spoofed, expected: 401 });
+    await requestJson("POST", "/catalog/storefront/products", { body: {}, expected: 401 });
+    const protectedDraft = await requestJson<{ data: { id: string; isPublished: boolean } }>("GET", `/catalog/products/${draft.data.id}`, { token: adminSession.accessToken });
+    expect(protectedDraft.data).toMatchObject({ id: draft.data.id, isPublished: false });
+
+    const token = adminSession.accessToken;
+    const variantGroup = `e2e-tee-${suffix}`;
+    const imageUpload = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
+    const updated = await requestJson<{ data: { images: string[]; isPublished: boolean } }>("PUT", `/catalog/products/${productId}`, {
+      token, body: { variantGroup, size: "m", color: "BLACK", imageUpload },
+    });
+    expect(updated.data.isPublished).toBe(true);
+    const imagePath = updated.data.images[0];
+    expect(imagePath).toMatch(/^\/api\/catalog\/storefront\/images\/.+\.png$/);
+    const image = await fetch(gatewayUrl + imagePath.slice(4), { headers: { connection: "close" }, signal: AbortSignal.timeout(5000) });
+    expect(image.status).toBe(200);
+    expect(image.headers.get("content-type")).toBe("image/png");
+    expect(Buffer.from(await image.arrayBuffer()).toString("base64")).toBe(imageUpload);
+    await expectStatus("PUT", `/catalog/products/${draft.data.id}`, 409, token,
+      { variantGroup, size: "M", color: "black" });
+    const draftVariant = await requestJson<{ data: { images: string[] } }>("PUT", `/catalog/products/${draft.data.id}`, {
+      token, body: { variantGroup, size: "L", color: "black", imageUpload },
+    });
+    await requestJson("GET", draftVariant.data.images[0].slice(4), { expected: 404 });
+    const productPath = `/catalog/storefront/products/${productId}`;
+    expect(await requestJson("GET", productPath)).toMatchObject({ data: { variants: [{ id: productId, size: "M", color: "black" }] } });
+    await requestJson("POST", "/inventory", { token, body: { productId: draft.data.id, stock: 3, lowStockThreshold: 1 } });
+    await requestJson("PATCH", `/catalog/products/${draft.data.id}/publish`, { token });
+    expect(await requestJson("GET", productPath)).toMatchObject({
+      data: { variants: [{ id: draft.data.id, size: "L" }, { id: productId, size: "M" }] },
+    });
+    expect(await requestJson("GET", `/inventory/products/${draft.data.id}`, { token })).toMatchObject({ stock: 3 });
+    expect(await requestJson("GET", `/inventory/products/${productId}`, { token })).toMatchObject({ stock: 10 });
+  });
+
   it("Cart quantities and advisory prices never override Catalog checkout snapshots", async () => {
     const productId = await createCatalog(adminSession.accessToken, `cart-price-${Date.now()}`);
     type Cart = { items: Array<{ id: string; productId: string; quantity: number; unitPrice: number }> };

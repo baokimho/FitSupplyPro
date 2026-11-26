@@ -50,6 +50,13 @@ describe("api-gateway config", () => {
 });
 
 describe("gateway boundary configuration", () => {
+  it("allows local storefront dev and preview origins without broadening explicit configuration", () => {
+    expect(loadConfig(env).corsOrigins).toEqual(expect.arrayContaining([
+      "http://localhost:5173", "http://127.0.0.1:5173", "http://localhost:4173", "http://127.0.0.1:4173",
+    ]));
+    expect(loadConfig({ ...env, CORS_ALLOWED_ORIGINS: "https://shop.test" }).corsOrigins).toEqual(["https://shop.test"]);
+  });
+
   it.each(["GATEWAY_BODY_LIMIT_BYTES", "GATEWAY_RATE_WINDOW_MS", "GATEWAY_RATE_LIMIT", "GATEWAY_AUTH_RATE_LIMIT", "GATEWAY_REFRESH_RATE_LIMIT"])("validates %s", (name) => {
     for (const value of ["", "0", "-1", "NaN", "1.5", "99999999999999"]) {
       expect(() => loadConfig({ ...env, [name]: value })).toThrow(ConfigurationError);
