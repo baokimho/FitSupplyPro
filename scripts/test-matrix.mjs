@@ -28,6 +28,7 @@ const workspaceDirs = [
   "apps/payment-service",
   "apps/shipping-service",
   "apps/notification-service",
+  "apps/storefront",
   "packages/shared",
 ];
 

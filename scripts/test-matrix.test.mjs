@@ -32,6 +32,17 @@ test("all eight persistence owners have integration suites", () => {
   assert.equal(services.length, 8);
   for (const workspace of services) assert(workspace.integration.length > 0, workspace.workspace);
 });
+test("storefront UI tests join the fast matrix from root and workspace", () => {
+  const args = ["unit", "--workspace", "storefront", "--list"];
+  const fromRoot = list(args);
+  const fromWorkspace = list(args, fileURLToPath(new URL("../apps/storefront", import.meta.url)));
+  assert.equal(fromRoot.status, 0, fromRoot.stderr);
+  assert.equal(fromWorkspace.status, 0, fromWorkspace.stderr);
+  assert.deepEqual(JSON.parse(fromRoot.stdout), JSON.parse(fromWorkspace.stdout));
+  const [workspace] = JSON.parse(fromRoot.stdout);
+  assert(workspace.unit.some((file) => file.endsWith("App.test.tsx")));
+  assert.deepEqual(workspace.integration, []);
+});
 for (const args of [["integration", "--workspace", "missing"], ["unit", "--workspace"], ["unit", "--workspace="], ["unit", "--seed", "NaN"], ["typo"], ["unit", "--unexpected"]]) {
   test(`invalid selection fails before build or disposable infrastructure: ${args.join(" ")}`, () => {
     const result = list(args);

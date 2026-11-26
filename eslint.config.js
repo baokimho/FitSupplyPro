@@ -40,4 +40,15 @@ export default tseslint.config(
       "no-useless-assignment": "off",
     },
   },
+  {
+    files: ["apps/storefront/**/*.{ts,tsx}"],
+    languageOptions: {
+      globals: {
+        window: "readonly",
+        document: "readonly",
+        HTMLDialogElement: "readonly",
+        HTMLInputElement: "readonly",
+      },
+    },
+  },
 );
