@@ -7,9 +7,10 @@ import {
   failPaymentService,
   getMyPaymentsService,
   getPaymentByIdService,
+  getAdminOrderPaymentService,
   refundPaymentService,
 } from "../services/payment.service.js";
-import type { CreatePaymentInput, PaymentParamsInput } from "../validations/payment.schema.js";
+import type { AdminOrderPaymentParams, CreatePaymentInput, PaymentParamsInput } from "../validations/payment.schema.js";
 
 const idempotencyKeyPattern = /^[A-Za-z0-9._:-]{1,128}$/;
 
@@ -52,6 +53,11 @@ export const getMyPayments = async (req: Request, res: Response) => {
 export const getPaymentById = async (req: Request<PaymentParamsInput>, res: Response) => {
   const payment = await getPaymentByIdService(getParam(req, "id"), getUserId(req));
   res.status(StatusCodes.OK).json(payment);
+};
+
+export const getAdminOrderPayment = async (req: Request<AdminOrderPaymentParams>, res: Response) => {
+  const payment = await getAdminOrderPaymentService(getParam(req, "orderId"), getUserRole(req));
+  res.status(StatusCodes.OK).json({ payment });
 };
 
 export const confirmPayment = async (req: Request<PaymentParamsInput>, res: Response) => {

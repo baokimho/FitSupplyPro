@@ -177,6 +177,17 @@ export const getShipmentByIdService = async (id: string, userId: string) => {
   return toShipmentResponse(shipment);
 };
 
+export const getAdminShipmentByIdService = async (id: string, role?: string) => {
+  if (role !== "ADMIN") throw new ForbiddenError("Forbidden");
+  return toShipmentResponse(await getShipmentByIdOrThrow(id));
+};
+
+export const getAdminOrderShipmentService = async (orderId: string, role?: string) => {
+  if (role !== "ADMIN") throw new ForbiddenError("Forbidden");
+  const shipment = await prisma.shipment.findUnique({ where: { orderId } });
+  return shipment ? toShipmentResponse(shipment) : null;
+};
+
 export const updateShipmentStatusService = async (id: string, _userId: string, body: UpdateShipmentStatusInput, role?: string) => {
   if (role !== "ADMIN") throw new ForbiddenError("Forbidden");
   body = updateShipmentStatusSchema.parse(body);

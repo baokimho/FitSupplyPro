@@ -16,7 +16,7 @@ import prisma from "../config/db.js";
 import { createOrderSchema } from "../validations/order.schema.js";
 import { aggregateOrderItems } from "../domain/order-items.js";
 import { assertOrderTransition } from "../domain/order-lifecycle.js";
-import type { CheckoutInput, CreateOrderInput, DeliveryDetailsInput } from "../validations/order.schema.js";
+import type { AdminOrdersQuery, CheckoutInput, CreateOrderInput, DeliveryDetailsInput } from "../validations/order.schema.js";
 
 type CatalogProduct = {
   id: string;
@@ -929,6 +929,32 @@ export const getOrderShippingSnapshotService = async (id: string) => {
     delivery,
   };
 };
+export const getAdminOrdersService = async ({ page, search, status }: AdminOrdersQuery, role?: string) => {
+  if (role !== "ADMIN") throw new ForbiddenError("Forbidden");
+  const pageSize = 20;
+  const orders = await prisma.order.findMany({
+    where: {
+      ...(search ? { id: { startsWith: search.toLowerCase() } } : {}),
+      status,
+    },
+    select: { id: true, status: true, totalAmount: true, createdAt: true },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    skip: (page - 1) * pageSize,
+    take: pageSize + 1,
+  });
+  return { items: orders.slice(0, pageSize), hasNextPage: orders.length > pageSize };
+};
+
+export const getAdminOrderService = async (id: string, role?: string) => {
+  if (role !== "ADMIN") throw new ForbiddenError("Forbidden");
+  const order = await getOrderByIdOrThrow(id);
+  return {
+    ...await toOrderResponseWithDelivery(order),
+    pendingStatus: order.pendingStatus,
+    eventDriven: order.eventDriven,
+  };
+};
+
 export const getMyOrdersService = async (userId: string) => {
   const orders = await prisma.order.findMany({
     where: { userId },

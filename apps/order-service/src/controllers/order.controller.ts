@@ -12,11 +12,13 @@ import {
   createOrderService,
   createEventDrivenOrderService,
   getMyOrdersService,
+  getAdminOrdersService,
+  getAdminOrderService,
   getOrderByIdService,
   getOrderShippingSnapshotService,
   getOrderPaymentSnapshotService,
 } from "../services/order.service.js";
-import type { CheckoutInput, CreateOrderInput, OrderParamsInput } from "../validations/order.schema.js";
+import type { AdminOrdersQuery, CheckoutInput, CreateOrderInput, OrderParamsInput } from "../validations/order.schema.js";
 
 const idempotencyKeyPattern = /^[A-Za-z0-9._:-]+$/;
 
@@ -58,6 +60,15 @@ export const checkoutOrder = async (req: Request<{}, {}, CheckoutInput>, res: Re
 export const getMyOrders = async (req: Request, res: Response) => {
   const orders = await getMyOrdersService(getUserId(req));
   res.status(StatusCodes.OK).json({ items: orders });
+};
+
+export const getAdminOrders = async (req: Request, res: Response) => {
+  const query = res.locals.validatedQuery as AdminOrdersQuery;
+  res.status(StatusCodes.OK).json(await getAdminOrdersService(query, req.orderUser?.role));
+};
+
+export const getAdminOrder = async (req: Request<OrderParamsInput>, res: Response) => {
+  res.status(StatusCodes.OK).json(await getAdminOrderService(getParam(req, "id"), req.orderUser?.role));
 };
 
 export const getOrderById = async (req: Request<OrderParamsInput>, res: Response) => {

@@ -6,6 +6,9 @@ export const paymentParamsSchema = z.object({
   id: z.string().min(1, "Payment id is required"),
 });
 
+export const adminOrderPaymentParamsSchema = z.object({ orderId: uuidSchema });
+export type AdminOrderPaymentParams = z.infer<typeof adminOrderPaymentParamsSchema>;
+
 export const createPaymentSchema = z.object({
   orderId: uuidSchema,
 }).strict();

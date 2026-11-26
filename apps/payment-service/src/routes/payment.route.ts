@@ -6,14 +6,16 @@ import {
   failPayment,
   getMyPayments,
   getPaymentById,
+  getAdminOrderPayment,
   refundPayment,
 } from "../controllers/payment.controller.js";
-import { createPaymentSchema, paymentParamsSchema } from "../validations/payment.schema.js";
+import { adminOrderPaymentParamsSchema, createPaymentSchema, paymentParamsSchema } from "../validations/payment.schema.js";
 
 const router = Router();
 
 router.post("/payments", validateRequest("body", createPaymentSchema), wrapAsync(createPayment));
 router.get("/payments/me", wrapAsync(getMyPayments));
+router.get("/admin/orders/:orderId/payment", validateRequest("params", adminOrderPaymentParamsSchema), wrapAsync(getAdminOrderPayment));
 router.get("/payments/:id", validateRequest("params", paymentParamsSchema), wrapAsync(getPaymentById));
 router.patch(
   "/payments/:id/confirm",

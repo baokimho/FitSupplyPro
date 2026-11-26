@@ -383,6 +383,32 @@ describe("cross-service purchase lifecycle through api-gateway", () => {
     expect(order.userId).toBe(customer.user.id);
     expect(order.delivery).toMatchObject(delivery);
 
+    const adminOrdersPath = "/order/admin/orders";
+    const adminOrderPath = `${adminOrdersPath}/${order.id}`;
+    const adminPaymentPath = `/payment/admin/orders/${order.id}/payment`;
+    const adminOrderShipmentPath = `/shipping/admin/orders/${order.id}/shipment`;
+    for (const path of [adminOrdersPath, adminOrderPath, adminPaymentPath, adminOrderShipmentPath]) {
+      await requestJson("GET", path, { expected: 401 });
+      await expectStatus("GET", path, 403, customer.accessToken, undefined, { "x-user-role": "ADMIN" });
+    }
+    await expectStatus("GET", `${adminOrdersPath}?page=0`, 400, admin.accessToken);
+    const adminOrders = await requestJson<{ items: Array<{ id: string; status: string }>; hasNextPage: boolean }>(
+      "GET", `${adminOrdersPath}?page=1`, { token: admin.accessToken },
+    );
+    const listed = adminOrders.items.find((item) => item.id === order.id);
+    expect(listed).toMatchObject({ id: order.id, status: "PENDING" });
+    const prefix = order.id.slice(0, 8).toUpperCase();
+    expect(await requestJson("GET", `${adminOrdersPath}?search=${prefix}&status=PENDING`, { token: admin.accessToken }))
+      .toMatchObject({ items: [{ id: order.id, status: "PENDING" }], hasNextPage: false });
+    expect(await requestJson("GET", `${adminOrdersPath}?search=${prefix}&status=DELIVERED`, { token: admin.accessToken }))
+      .toEqual({ items: [], hasNextPage: false });
+    expect(listed).not.toHaveProperty("delivery");
+    expect(await requestJson("GET", adminOrderPath, { token: admin.accessToken })).toMatchObject({
+      id: order.id, status: "PENDING", pendingStatus: null, delivery, items: [{ productId }],
+    });
+    expect(await requestJson("GET", adminPaymentPath, { token: admin.accessToken })).toEqual({ payment: null });
+    expect(await requestJson("GET", adminOrderShipmentPath, { token: admin.accessToken })).toEqual({ shipment: null });
+
     const reserved = await requestJson<{ stock: number; reservedStock: number; availableStock: number }>(
       "GET",
       `/inventory/products/${productId}`,
@@ -401,6 +427,9 @@ describe("cross-service purchase lifecycle through api-gateway", () => {
       body: { orderId: order.id },
     });
     expect(paymentRetry.id).toBe(payment.id);
+    expect(await requestJson("GET", adminPaymentPath, { token: admin.accessToken })).toMatchObject({
+      payment: { id: payment.id, orderId: order.id, status: "PENDING" },
+    });
     const spoofedOwner = { "x-user-id": customer.user.id, "x-user-role": "ADMIN" };
     await expectStatus("GET", `/payment/payments/${payment.id}`, 403, otherSession.accessToken, undefined, spoofedOwner);
     await expectStatus("POST", "/payment/payments", 403, otherSession.accessToken, { orderId: order.id }, { ...spoofedOwner, "Idempotency-Key": `foreign-payment-${suffix}` });
@@ -460,6 +489,15 @@ describe("cross-service purchase lifecycle through api-gateway", () => {
       body: { orderId: order.id },
     });
     expect(shipmentRetry.id).toBe(shipment.id);
+    expect(await requestJson("GET", adminOrderShipmentPath, { token: admin.accessToken })).toMatchObject({
+      shipment: { id: shipment.id, orderId: order.id, status: "PROCESSING" },
+    });
+    const adminShipmentPath = `/shipping/admin/shipments/${shipment.id}`;
+    await requestJson("GET", adminShipmentPath, { expected: 401 });
+    await expectStatus("GET", adminShipmentPath, 403, customer.accessToken, undefined, spoofedOwner);
+    expect(await requestJson("GET", adminShipmentPath, { token: admin.accessToken })).toMatchObject({
+      id: shipment.id, orderId: order.id, status: "PROCESSING",
+    });
     await expectStatus("GET", `/shipping/shipments/${shipment.id}`, 403, otherSession.accessToken, undefined, spoofedOwner);
     await expectStatus("PATCH", `/shipping/shipments/${shipment.id}/status`, 403, otherSession.accessToken, { status: "SHIPPED", trackingNumber: "FORGED" }, spoofedOwner);
     expect(await requestJson("GET", `/shipping/shipments/${shipment.id}`, { token: customer.accessToken })).toMatchObject({ id: shipment.id, status: "PROCESSING" });

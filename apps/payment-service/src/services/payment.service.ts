@@ -244,6 +244,14 @@ export function buildPaymentService(database: PrismaClient, provider: PaymentPro
       return toPaymentResponse(payment);
     },
     list: async (userId: string) => (await database.payment.findMany({ where: { userId }, orderBy: { createdAt: "desc" } })).map(toPaymentResponse),
+    getAdminOrderPayment: async (orderId: string, role?: string) => {
+      if (role !== "ADMIN") throw new ForbiddenError("Forbidden");
+      const payment = await database.payment.findFirst({
+        where: { orderId },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      });
+      return payment ? toPaymentResponse(payment) : null;
+    },
   };
 }
 
@@ -254,4 +262,5 @@ export const failPaymentService = service.fail;
 export const refundPaymentService = service.refund;
 export const getPaymentByIdService = service.get;
 export const getMyPaymentsService = service.list;
+export const getAdminOrderPaymentService = service.getAdminOrderPayment;
 export const handlePaymentCheckout = service.checkout;

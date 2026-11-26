@@ -8,6 +8,13 @@ export const orderParamsSchema = z.object({
   id: orderId,
 });
 
+export const adminOrdersQuerySchema = z.object({
+  page: z.string().regex(/^[1-9]\d{0,5}$/).transform(Number).optional().default(1),
+  search: z.string().trim().max(128).regex(/^[a-zA-Z0-9-]+$/).optional(),
+  status: z.enum(["PENDING", "CONFIRMED", "PROCESSING", "SHIPPED", "DELIVERED", "CANCELLED"]).optional(),
+});
+export type AdminOrdersQuery = z.infer<typeof adminOrdersQuerySchema>;
+
 const trimmedString = (field: string, max: number) =>
   z.string().trim().min(1, `${field} is required`).max(max, `${field} is too long`);
 

@@ -52,6 +52,11 @@ router.post("/inventory/products/:productId/adjust", authMiddleware, requireAdmi
 router.post("/inventory/products/:productId/reserve", authMiddleware, requireAdmin);
 router.post("/inventory/products/:productId/consume", authMiddleware, requireAdmin);
 router.post("/inventory/products/:productId/release", authMiddleware, requireAdmin);
+router.get("/order/admin/orders", authMiddleware, requireAdmin);
+router.get("/order/admin/orders/:id", authMiddleware, requireAdmin);
+router.get("/payment/admin/orders/:orderId/payment", authMiddleware, requireAdmin);
+router.get("/shipping/admin/orders/:orderId/shipment", authMiddleware, requireAdmin);
+router.get("/shipping/admin/shipments/:id", authMiddleware, requireAdmin);
 router.patch("/payment/payments/:id/confirm", authMiddleware, requireAdmin);
 router.patch("/order/orders/:id/confirm", authMiddleware, requireAdmin);
 router.patch("/order/orders/:id/process", authMiddleware, requireAdmin);

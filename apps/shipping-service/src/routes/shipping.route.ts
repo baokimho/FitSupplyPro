@@ -2,6 +2,8 @@ import { Router } from "express";
 import { validateRequest, wrapAsync } from "@shared/utils";
 import {
   createShipment,
+  getAdminShipmentById,
+  getAdminOrderShipment,
   getMyShipments,
   getShipmentById,
   updateShipmentStatus,
@@ -16,6 +18,8 @@ const router = Router();
 
 router.post("/shipments", validateRequest("body", createShipmentSchema), wrapAsync(createShipment));
 router.get("/shipments/me", wrapAsync(getMyShipments));
+router.get("/admin/shipments/:id", validateRequest("params", shipmentParamsSchema), wrapAsync(getAdminShipmentById));
+router.get("/admin/orders/:orderId/shipment", validateRequest("params", createShipmentSchema), wrapAsync(getAdminOrderShipment));
 router.get("/shipments/:id", validateRequest("params", shipmentParamsSchema), wrapAsync(getShipmentById));
 router.patch(
   "/shipments/:id/status",
