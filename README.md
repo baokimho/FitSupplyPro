@@ -4,7 +4,7 @@
 
 FitSupply Pro is an e-commerce backend for a fitness store, built with Node.js, TypeScript, Express and Prisma as a microservices portfolio project. It covers cart → order placement → simulated payment → delivery, with stock reservations and retry-safe checkout.
 
-[Try it](#quick-start-and-demo) · [Testing](#testing-and-limits)
+[Try it](#quick-start-and-demo) · [Storefront](#local-storefront) · [Testing](#testing-and-limits)
 
 ## Architecture
 
@@ -111,6 +111,31 @@ curl http://localhost:3000/health
 
 Main Compose exposes Gateway at `127.0.0.1:3000` by default, applies migrations and does not seed demo data. See [development/watch mode and ports](docs/phase20-docker-hardening.md#9-exposed-ports-and-development-workflow).
 
+## Local storefront
+
+The React/TypeScript frontend in [`apps/storefront`](apps/storefront/README.md)
+provides guest browsing of published products, login/register, a backend cart,
+checkout, customer orders/payment status, shipment tracking and notifications.
+A minimal admin area supports catalog/inventory management and the existing
+payment/order/shipment commands. It retains the backend's simulated payment model.
+
+After configuring and rebuilding the local backend above, run from the repository root:
+
+```sh
+npm run dev --workspace storefront
+```
+
+Open `http://127.0.0.1:5173`. Its same-origin `/api` proxy targets Gateway at
+`http://127.0.0.1:3000` by default. Include the browser origin in Gateway's
+`CORS_ALLOWED_ORIGINS`; existing `.env.compose` files keep their explicit values.
+See the [storefront guide](apps/storefront/README.md) for other Gateway ports,
+production build/preview, account setup limits, admin workflows and retry recovery.
+The backend needs rebuilding to include the new `/catalog/storefront/*` read API.
+
+Frontend HTTP-fixture tests and static checks pass. Real-backend browser and Docker
+verification for this frontend change remain pending; see the
+[implementation verification record](docs/frontend-completion.md).
+
 ## Testing and limits
 
 [Phase 20 verification in TESTING.md](TESTING.md#phase-20-verification-2026-11-02) records **349 integration tests and 19 E2E tests passed on 2 November 2026 (2026-11-02)**: 11 synchronous, 5 async-success and 3 async-decline E2E cases. These are results of that recorded run, not a claim that every checkout of the repository has been reverified.
@@ -121,7 +146,7 @@ npm run test:integration -- --seed 20020 # disposable PostgreSQL / RabbitMQ
 npm run test:e2e -- --seed 20020         # full disposable service stacks
 ```
 
-This is a **local backend project with a simulated payment provider**. No storefront, live payment processing or external deployment is claimed. RabbitMQ delivery is at least once; deduplication protects business effects, and exhausted/invalid messages can require operator recovery. Shipping uses manual/admin commands, not a carrier integration.
+This is a **local portfolio project with a simulated payment provider**. The local storefront is implemented; live payment processing and external deployment are not provided. RabbitMQ delivery is at least once; deduplication protects business effects, and exhausted/invalid messages can require operator recovery. Shipping uses manual/admin commands, not a carrier integration.
 
 Detailed references:
 
