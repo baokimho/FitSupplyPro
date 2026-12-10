@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import type { AnchorHTMLAttributes, MouseEvent } from "react";
 
-export function navigate(path: string, replace = false): void {
+export function navigate(path: string, replace = false, scroll = true): void {
   if (!path.startsWith("/") || path.startsWith("//")) path = "/";
   window.history[replace ? "replaceState" : "pushState"]({}, "", path);
   window.dispatchEvent(new PopStateEvent("popstate"));
-  window.scrollTo?.({ top: 0 });
+  if (scroll) window.scrollTo?.({ top: 0 });
 }
 
 export function useLocation(): string {

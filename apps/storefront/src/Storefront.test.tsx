@@ -10,7 +10,7 @@ beforeEach(() => { window.sessionStorage.clear(); window.history.replaceState({}
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe("live storefront journeys", () => {
-  it("switches to the selected variant SKU before adding it to the bag", async () => {
+  it.each(["signed in", "guest"])("adds only the selected variant SKU when %s", async (session) => {
     const server = backend();
     const variants = [{ id: "product-1", size: "M", color: "green", sku: "SKU-1" }, { id: "product-2", size: "L", color: "black", sku: "SKU-2" }];
     const fetcher: typeof fetch = (input, options) => {
@@ -18,20 +18,32 @@ describe("live storefront journeys", () => {
       return product ? Promise.resolve(json({ data: { ...product, variants } })) : server.fetcher(input, options);
     };
     const client = new ApiClient(fetcher);
-    await client.authenticate("login", { email: customer.email, password: "password" });
+    if (session === "signed in") await client.authenticate("login", { email: customer.email, password: "password" });
     window.history.replaceState({}, "", "/products/product-1");
     const user = userEvent.setup();
     render(<App client={client} />);
-    await user.click(await screen.findByRole("link", { name: "L · black" }));
+    await user.click(await screen.findByRole("button", { name: "L" }));
     expect(await screen.findByText(/SKU-2/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "L" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "black" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("img", { name: "Everyday Training Mat" }).getAttribute("src")).toBe("/images/mat.svg");
+    expect(screen.getByText("$39.50")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Add to bag" }));
+    if (session === "guest") {
+      expect(window.sessionStorage.getItem("fitsupply.pendingProduct")).toBe("product-2");
+      await user.type(await screen.findByLabelText("Email address"), customer.email);
+      await user.type(screen.getByLabelText("Password"), "a-strong-password");
+      await user.click(screen.getByRole("button", { name: "Sign in" }));
+      await screen.findByRole("heading", { name: "Your bag." });
+    }
     await waitFor(() => expect(server.state.cart.items.map((item) => item.productId)).toEqual(["product-2"]));
+    expect(server.calls.filter((call) => call.method === "POST" && call.path === "/cart/items")).toHaveLength(1);
   });
 
   it("renders established homepage sections and actual catalog prices without a session", async () => {
     const server = backend(); render(<App client={new ApiClient(server.fetcher)} />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toContain("GET STRONGER.");
-    expect(screen.getByRole("heading", { name: "Your training. Your way." })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Shop by category" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: /Big goals.*Everyday beginnings/ })).toBeTruthy();
     expect(await screen.findAllByRole("article")).toHaveLength(4);
     expect(screen.getByText("$69.95")).toBeTruthy();
@@ -49,6 +61,9 @@ describe("live storefront journeys", () => {
     await user.click(screen.getByRole("button", { name: "Search" }));
     await waitFor(() => expect(window.location.search).toContain("sort=price_asc"));
     expect(window.location.search).toContain("search=Dumbbell");
+    await user.click(screen.getByRole("button", { name: "Remove Search: Dumbbell" }));
+    expect(new URLSearchParams(window.location.search).get("search")).toBeNull();
+    expect(new URLSearchParams(window.location.search).get("sort")).toBe("price_asc");
     await user.click(screen.getByRole("link", { name: "Clear filters" }));
     expect(await screen.findAllByRole("article")).toHaveLength(4);
   });
@@ -139,14 +154,14 @@ describe("live storefront journeys", () => {
     await user.type(screen.getByLabelText("City"), "Turku");
     await user.type(screen.getByLabelText("Postal code"), "20100");
     await user.click(screen.getByRole("button", { name: "Place order" }));
-    expect(await screen.findByRole("heading", { name: "Order order-1." })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Order order-1" })).toBeTruthy();
     expect(screen.getByText("PENDING")).toBeTruthy();
     const checkout = server.calls.find((call) => call.path === "/order/orders/checkout")!;
     expect(checkout.key).toMatch(/^[A-Za-z0-9._:-]+$/);
     expect(checkout.body).toMatchObject({ cartItemIds: ["item-product-1"], delivery: { recipientName: "Kim Ho", city: "Turku" } });
     await user.click(await screen.findByRole("button", { name: "Create demo payment" }));
     expect(await screen.findByText("Payment payment-1")).toBeTruthy();
-    expect(screen.getByText(/awaiting admin confirmation/)).toBeTruthy();
+    expect(screen.getByText(/awaiting demo administrator confirmation/i)).toBeTruthy();
     expect(server.calls.some((call) => call.path.endsWith("/confirm"))).toBe(false);
   });
 

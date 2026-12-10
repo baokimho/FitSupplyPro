@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ApiClient } from "./api";
 import { OrderDetail } from "./Orders";
@@ -15,6 +15,20 @@ function fixture() {
 }
 
 describe("customer order recovery", () => {
+  it.each([["CONFIRMED", "Preparing"], ["PROCESSING", "Preparing"], ["SHIPPED", "Shipped"], ["DELIVERED", "Delivered"]] as const)(
+    "shows %s at the %s milestone and hides retry",
+    async (status, step) => {
+      const server = fixture();
+      server.state.orders[0].status = status;
+      server.state.payments.push({ id: "declined", orderId: "order-1", status: "FAILED", amount: "69.95", currency: "USD" });
+      const client = new ApiClient(server.fetcher);
+      await client.authenticate("login", { email: customer.email, password: "password" });
+      render(<OrderDetail client={client} id="order-1" user={customer} />);
+      expect((await screen.findByText(step, { selector: "strong" })).closest("li")?.getAttribute("aria-current")).toBe("step");
+      await screen.findByText("This payment was declined.");
+      expect(screen.queryByRole("button", { name: "Retry payment" })).toBeNull();
+    },
+  );
   it("retries a declined payment with a new identity and keeps it after a lost response", async () => {
     const server = fixture();
     const keys: string[] = [];
@@ -35,7 +49,8 @@ describe("customer order recovery", () => {
     const user = userEvent.setup();
     render(<OrderDetail client={client} id="order-1" user={customer} />);
     await user.click(await screen.findByRole("button", { name: "Create demo payment" }));
-    await user.click(await screen.findByRole("button", { name: "Retry payment" }));
+    const declined = (await screen.findByText("Payment pay-declined")).closest<HTMLElement>(".payment-record")!;
+    await user.click(within(declined).getByRole("button", { name: "Retry payment" }));
     await screen.findByRole("alert");
     await user.click(await screen.findByRole("button", { name: "Retry payment" }));
     expect(await screen.findByText("Payment payment-1")).toBeTruthy();
@@ -85,9 +100,16 @@ describe("customer order recovery", () => {
     const client = new ApiClient(server.fetcher); await client.authenticate("login", { email: customer.email, password: "password" });
     vi.spyOn(window, "confirm").mockReturnValue(true);
     const user = userEvent.setup(); render(<OrderDetail client={client} id="order-1" user={customer} />);
-    expect(await screen.findByText("TRACK-123")).toBeTruthy();
+    expect((await screen.findByLabelText("Tracking number") as HTMLInputElement).value).toBe("TRACK-123");
+    expect(screen.getByText("Placed", { selector: "strong" }).closest("li")?.getAttribute("aria-current")).toBe("step");
+    await user.click(screen.getByRole("button", { name: "Copy tracking number" }));
+    expect(await screen.findByText("Tracking number copied.")).toBeTruthy();
+    expect(await navigator.clipboard.readText()).toBe("TRACK-123");
     await user.click(screen.getByRole("button", { name: "Cancel order" }));
     await waitFor(() => expect(screen.getByText("CANCELLED")).toBeTruthy());
+    expect(screen.getByText("This order was cancelled. It will not move to shipping.")).toBeTruthy();
+    expect(screen.queryByRole("list")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Create demo payment" })).toBeNull();
     expect(server.calls.filter((call) => call.path === "/order/orders/order-1/cancel")).toHaveLength(1);
   });
 

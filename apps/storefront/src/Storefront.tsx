@@ -32,7 +32,8 @@ export default function Storefront({ client = api }: { client?: ApiClient }) {
   const cart = useResource(async () => session.user ? client.request<CartData>("/cart") : null, [client, session.user?.id, revision]);
   const reloadCart = () => setRevision((value) => value + 1);
   useEffect(() => { void client.initialize(); }, [client]);
-  useEffect(() => { setMenu(false); setError(""); document.querySelector("main")?.focus({ preventScroll: true }); }, [location]);
+  useEffect(() => { setMenu(false); setError(""); }, [location]);
+  useEffect(() => { document.querySelector("main")?.focus({ preventScroll: true }); }, [path]);
   useEffect(() => { setNotice(""); setError(""); }, [session.user?.id]);
   useEffect(() => { if (!notice) return; const timer = window.setTimeout(() => setNotice(""), 5000); return () => window.clearTimeout(timer); }, [notice]);
   async function mutateCart(method: string, route: string, body?: unknown) {

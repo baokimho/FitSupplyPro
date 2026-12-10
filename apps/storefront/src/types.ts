@@ -9,8 +9,8 @@ export type Cart = { id: string | null; userId: string; items: CartItem[]; total
 export type Delivery = { recipientName: string; contactPhone: string; addressLine1: string; addressLine2?: string; city: string; region?: string; postalCode: string; countryCode: string };
 export type OrderStatus = "PENDING" | "CONFIRMED" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "CANCELLED";
 export type Order = { id: string; userId: string; status: OrderStatus; totalAmount: Money; delivery: Delivery | null; items: { id: string; productId: string; productName: string; quantity: number; unitPrice: Money; subtotal: Money }[]; createdAt: string };
-export type Payment = { id: string; orderId: string; amount: Money; currency: string; status: "PENDING" | "SUCCEEDED" | "FAILED" | "REFUNDED"; progressState?: string; failureCode?: string | null };
-export type Shipment = { id: string; orderId: string; status: string; trackingNumber: string | null; recipientName: string; addressLine1: string; city: string; postalCode: string; country: string };
+export type Payment = { id: string; orderId: string; amount: Money; currency: string; status: "PENDING" | "SUCCEEDED" | "FAILED" | "REFUNDED"; progressState?: string; failureCode?: string | null; createdAt?: string; orderConfirmedAt?: string | null };
+export type Shipment = { id: string; orderId: string; status: string; trackingNumber: string | null; recipientName: string; addressLine1: string; city: string; postalCode: string; country: string; createdAt?: string; updatedAt?: string };
 export type Notification = { id: string; title: string; message: string; isRead: boolean; createdAt: string };
 
 export function dataOf<T>(value: T | { data: T }): T {
