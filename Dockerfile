@@ -56,6 +56,7 @@ RUN npm ci --omit=dev --omit=optional --workspace=$SERVICE --workspace=@shared/u
     && npm cache clean --force
 
 FROM node:22-alpine@sha256:fe4f6d74e20370acb04ad889077d14d0f64a9c8ea6a42bc60cddf1e844699914 AS runtime
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 ARG SERVICE=api-gateway
 ENV NODE_ENV=production
 ENV PORT=3000

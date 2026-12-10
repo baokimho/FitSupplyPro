@@ -4,6 +4,9 @@ React, TypeScript and Vite customer storefront with a minimal admin area. Shoppi
 
 ## Run locally
 
+For a populated shop with customer and admin accounts, use the
+[isolated browser demo](../../README.md#browser-demo-with-sample-data).
+
 Run commands from the repository root. On Windows PowerShell use `npm.cmd` instead of `npm`.
 
 1. Install dependencies with `npm ci --include=dev`.

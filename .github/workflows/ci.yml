@@ -110,20 +110,22 @@ jobs:
         run: |
           mkdir -p reports/images
           failed=0
-          for service in apps/*; do
-            service="${service##*/}"
+          images=$(node docker/verify.mjs --images)
+          while IFS= read -r image; do
+            service=${image#fitsupply-docker-check-}
+            service=${service%:latest}
             status=0
             trivy image --image-src docker --scanners vuln --timeout 5m \
               --severity HIGH,CRITICAL --ignore-unfixed --exit-code 10 \
               --format json --output "reports/images/$service.json" \
-              "fitsupply-docker-check-$service:latest" || status=$?
+              "$image" || status=$?
             if (( status == 10 )); then
               echo "::error::$service has fixable HIGH/CRITICAL findings; inspect image report"
             elif (( status != 0 )); then
               echo "::error::$service scanner/tooling failure (exit $status); inspect scanner log"
             fi
             if (( status != 0 )); then failed=1; fi
-          done
+          done <<< "$images"
           exit "$failed"
       - name: Ensure only disposable projects removed
         if: always()

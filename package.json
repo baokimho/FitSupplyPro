@@ -7,6 +7,9 @@
     "packages/*"
   ],
   "scripts": {
+    "demo:setup": "node scripts/demo.mjs setup",
+    "demo:web": "node scripts/demo.mjs web",
+    "demo:stop": "node scripts/demo.mjs stop",
     "lint": "eslint .",
     "dlq": "npm run build --workspace @shared/utils && node scripts/dlq.mjs",
     "typecheck": "npm run typecheck --workspaces --if-present",

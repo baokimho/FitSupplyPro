@@ -12,6 +12,10 @@ import { composeDiagnostics } from "../scripts/ci-reports.mjs";
 process.chdir(fileURLToPath(new URL("..", import.meta.url)));
 const services = ["api-gateway", "auth-service", "catalog-service", "order-service", "inventory-service", "cart-service", "payment-service", "shipping-service", "notification-service"];
 const project = "fitsupply-docker-check";
+if (process.argv[2] === "--images") {
+  console.log(services.map(service => `${project}-${service}:latest`).join("\n"));
+  process.exit(0);
+}
 const env = { ...process.env, POSTGRES_USER: "fitsupply_check", POSTGRES_PASSWORD: "disposable_check_password",
   RABBITMQ_USER: "fitsupply_check", RABBITMQ_PASSWORD: "disposable_check_password", GATEWAY_SECRET: "disposable_internal_check",
   COMPOSE_RABBITMQ_URL: "amqp://fitsupply_check:disposable_check_password@rabbitmq:5672", GATEWAY_PORT: "3600",
@@ -67,8 +71,8 @@ try {
   assert.notEqual(missingSecret.status, 0);
   assert(missingSecret.stderr.includes("GATEWAY_SECRET"));
   const config = JSON.parse(run("config", "--format", "json"));
+  assert.deepEqual(Object.keys(config.services).filter(service => config.services[service].build?.target === "runtime").sort(), [...services].sort());
   for (const service of services) {
-    assert.equal(config.services[service].build.target, "runtime");
     assert.equal(config.services[service].read_only, true);
     assert.equal((config.services[service].ports ?? []).length, service === "api-gateway" ? 1 : 0);
   }
@@ -89,6 +93,7 @@ try {
       assert.match(fs.readFileSync('/proc/1/comm','utf8'),/^node/);
       assert(!fs.existsSync('/app/apps/'+process.env.SERVICE+'/src'));
       for(const name of ['typescript','tsx','vitest','prisma','eslint'])assert(!fs.existsSync('/app/node_modules/'+name),name);
+      for(const path of ['/usr/local/lib/node_modules/npm','/usr/local/bin/npm','/usr/local/bin/npx'])assert(!fs.existsSync(path),path);
       assert.throws(()=>fs.writeFileSync('/app/runtime-write-check','x'));
       fs.writeFileSync('/tmp/runtime-check','ok');fs.unlinkSync('/tmp/runtime-check');`);
   }
@@ -111,12 +116,12 @@ try {
   run("stop", "postgres");
   assert.equal(probe("cart-service", "/health"), 200);
   assert.equal(probe("cart-service", "/ready"), 503);
-  run("start", "--wait", "--wait-timeout", "120", "postgres");
+  run("start", "postgres");
   await until(() => services.every(healthy));
   run("stop", "rabbitmq");
   await until(() => probe("notification-service", "/ready") === 503);
   assert.equal(probe("shipping-service", "/ready"), 200);
-  run("start", "--wait", "--wait-timeout", "120", "rabbitmq");
+  run("start", "rabbitmq");
   await until(() => services.every(healthy));
   console.log("PASS application/Gateway/PostgreSQL/RabbitMQ restart and readiness recovery");
 
@@ -132,7 +137,7 @@ try {
     await ch.waitForConfirms();await ch.close();await c.close();`);
   run("up", "-d", "--no-deps", "--force-recreate", "--wait", "--wait-timeout", "120", "postgres", "rabbitmq");
   assert.equal(sql("auth_db", `SELECT count(*) FROM "User" WHERE id='${session.user.id}'`), "1");
-  run("start", "--wait", "--wait-timeout", "120", "notification-service");
+  run("start", "notification-service");
   await until(() => sql("notification_db", `SELECT count(*) FROM "NotificationDelivery" d JOIN "Notification" n ON n.id=d."notificationId" WHERE n."sourceEventId"='${eventId}' AND d.status='SENT'`) === "1");
   assert.equal(sql("notification_db", `SELECT count(*) FROM "FakeEmailReceipt"`), "1");
   console.log("PASS PostgreSQL and queued RabbitMQ data survive container recreation; duplicate event yields one sent delivery");

@@ -166,9 +166,8 @@ applications need neither privileged ports nor elevated syscalls.
 
 No invented CPU/memory/Node heap limits: workload sizing belongs to measured
 deployment capacity. Log rotation prevents unbounded local Docker log growth;
-external retention/collection remains a deployment concern. Node's base-image
-shell/npm remain available; switching to distroless solely for convention is not
-required to remove development dependencies.
+external retention/collection remains a deployment concern. The runtime retains
+the base-image shell. Bundled npm and npx are removed from the runtime stage.
 
 ## 7. Configuration/secrets model
 
@@ -317,12 +316,12 @@ docker compose --env-file .env.compose.example -p fitsupply-docker-check -f dock
 docker compose --env-file .env.compose.example -p fitsupply-docker-check -f docker-compose.yml up -d --build --wait --wait-timeout 180
 docker compose --env-file .env.compose.example -p fitsupply-docker-check -f docker-compose.yml restart cart-service api-gateway
 docker compose --env-file .env.compose.example -p fitsupply-docker-check -f docker-compose.yml stop postgres
-docker compose --env-file .env.compose.example -p fitsupply-docker-check -f docker-compose.yml start --wait --wait-timeout 120 postgres
+docker compose --env-file .env.compose.example -p fitsupply-docker-check -f docker-compose.yml start postgres
 docker compose --env-file .env.compose.example -p fitsupply-docker-check -f docker-compose.yml stop rabbitmq
-docker compose --env-file .env.compose.example -p fitsupply-docker-check -f docker-compose.yml start --wait --wait-timeout 120 rabbitmq
+docker compose --env-file .env.compose.example -p fitsupply-docker-check -f docker-compose.yml start rabbitmq
 docker compose --env-file .env.compose.example -p fitsupply-docker-check -f docker-compose.yml stop notification-service
 docker compose --env-file .env.compose.example -p fitsupply-docker-check -f docker-compose.yml up -d --no-deps --force-recreate --wait --wait-timeout 120 postgres rabbitmq
-docker compose --env-file .env.compose.example -p fitsupply-docker-check -f docker-compose.yml start --wait --wait-timeout 120 notification-service
+docker compose --env-file .env.compose.example -p fitsupply-docker-check -f docker-compose.yml start notification-service
 docker compose --env-file .env.compose.example -p fitsupply-docker-check -f docker-compose.yml stop
 docker compose --env-file .env.compose.example -p fitsupply-docker-check -f docker-compose.yml down -v --remove-orphans
 ```
