@@ -43,8 +43,8 @@ Preview uses `http://127.0.0.1:4173` and the same Gateway proxy. Build output is
 ## Customer flow
 
 - Browse published equipment anonymously. Search, category/brand filters, sort and pagination use `/catalog/storefront/*`. Catalog photos imported into PostgreSQL are served by `/api/catalog/storefront/images/*`. Product records can also reference remote image URLs. Local equipment artwork is used when an image is unavailable.
-- Sign in or register when adding equipment or opening a protected page. Registration requires a password of at least 12 characters. A guest's selected product is added once after sign-in.
-- The bag reads its quantities, snapshots and totals from Cart service. Updating quantities, removing entries and clearing the bag refresh server state. Reloading the page restores the backend cart after session refresh.
+- Guests can add multiple SKUs, change quantities and remove items from **Your bag**. The guest bag and estimated total survive reloads in the same tab.
+- Sign in or register to check out. Sign-in merges guest quantities into the account bag and refreshes product snapshots through Cart service. Registration requires a password of at least 12 characters. Signed-in bag changes use server state.
 - Choose bag entries and enter delivery details at checkout. The order service checks prices and availability and returns the authoritative order total. No unsupported shipping, tax, discount or returns policy is advertised as an actual charge or guarantee.
 - Open the resulting order and choose **Create demo payment**. A demo administrator can confirm it from **Store admin → Orders → View order**. Use **Refresh status** to see the payment and order updates. If the payment was declined and the order is still pending, choose **Retry payment** to start a new attempt.
 - Follow your order's shipment/tracking, cancel an eligible order and read account notifications. Backend transition and ownership checks remain authoritative.
@@ -65,6 +65,8 @@ Access tokens stay in memory. The rotated refresh token is stored in this tab's 
 
 Checkout and payment requests persist their payload and `Idempotency-Key` before sending. An unknown network/server outcome retains that same identity across reload and same-user reauthentication. An uncertain checkout locks its saved details and offers **Retry saved order attempt**, including when a completed backend checkout already emptied the bag. A definitive failed checkout offers **Start a new order attempt**, which uses a fresh key. An unreadable saved attempt blocks implicit creation and directs the customer to check existing orders.
 
+The guest merge saves the verified account, request key and fixed SKU quantities before sending. If the result is unknown, **Retry saved bag merge** sends the same request. A server-confirmed merge clears the guest lines. If Cart Service confirms a terminal rejection for the saved key, the lines stay editable so the shopper can correct them and merge with a fresh key.
+
 Signing out or losing the session immediately clears visible private state and tokens. Unresolved request identities remain scoped by the verified user ID so signing back in as the same user can recover them; another user does not read that ledger. Session storage also contains delivery details for pending checkout recovery. Closing the tab ends that local recovery state, so check existing orders before starting another attempt after losing it. If session storage cannot be used, checkout is blocked rather than sending a request without a durable retry identity. The refresh single-flight guarantee is within this browser tab; it does not claim cross-device session coordination.
 
 ## Verification
@@ -81,8 +83,8 @@ The existing root test matrix discovers all storefront `src/*.test.ts(x)` files.
 For actual backend verification, use `npm run test:e2e` from root with Docker running; that runner owns only disposable test resources. Then perform this browser pass against a configured local stack:
 
 1. As admin, create a category, brand, product and its inventory; publish the product.
-2. In a customer session, browse without signing in, open the product and add it; verify login preserves the choice.
-3. Change bag quantity, reload and verify it remains. Check out selected items with delivery details; retain the order/payment IDs.
+2. Browse without signing in and add two SKUs. Change a quantity, reload the bag and verify both entries remain.
+3. Continue to checkout, sign in and verify the merged quantities. Check out selected items with delivery details and retain the order/payment IDs.
 4. Create the simulated payment, process it from an admin session, and refresh the customer order to verify its status and authoritative total.
 5. Complete shipment/order transitions and verify customer tracking/notifications. Check mobile width, keyboard navigation, direct-link reload, an unavailable Gateway and logout.
 

@@ -9,7 +9,7 @@ import { backend, customer } from "./test-backend";
 beforeEach(() => { window.sessionStorage.clear(); vi.spyOn(window, "scrollTo").mockImplementation(() => undefined); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-it("confirms registration before returning to the protected bag", async () => {
+it("confirms registration before returning to the bag without an empty merge", async () => {
   const server = backend(); window.history.replaceState({}, "", "/register?next=%2Fbag");
   const user = userEvent.setup(); render(<App client={new ApiClient(server.fetcher)} />);
   await user.type(screen.getByLabelText("Full name"), "Kim Ho");
@@ -21,6 +21,7 @@ it("confirms registration before returning to the protected bag", async () => {
   expect(server.calls.find((call) => call.path === "/auth/register")?.body).toEqual({ name: "Kim Ho", email: "kim@example.com", password: "long-enough-password" });
   await user.click(screen.getByRole("button", { name: "Continue" }));
   expect(await screen.findByRole("heading", { name: "Your bag." })).toBeTruthy();
+  expect(server.calls.some((call) => call.path === "/cart/merge")).toBe(false);
 });
 
 it("signs out without retaining cart contents or showing private pages through navigation", async () => {
@@ -34,6 +35,6 @@ it("signs out without retaining cart contents or showing private pages through n
   expect(window.sessionStorage.getItem("fitsupply.refresh")).toBeNull();
   expect(screen.queryByLabelText("Hex Dumbbell Pair quantity")).toBeNull();
   await user.click(screen.getByRole("link", { name: "Open bag" }));
-  expect(await screen.findByRole("button", { name: "Sign in" })).toBeTruthy();
-  expect(screen.queryByRole("heading", { name: "Your bag." })).toBeNull();
+  expect(await screen.findByRole("heading", { name: "A fresh start." })).toBeTruthy();
+  expect(screen.queryByLabelText("Hex Dumbbell Pair quantity")).toBeNull();
 });

@@ -77,6 +77,28 @@ Changed selected IDs under that identity return 409. Ownership and cart identity
 are checked before receipt lookup. Unversioned legacy internal deletion retains
 existing behavior. No public endpoint or new client-supplied key is required.
 
+## Guest cart merge
+
+`POST /cart/merge` takes an authenticated Gateway request with an
+`Idempotency-Key` and `{ "items": [{ "productId": "...", "quantity": 1 }] }`.
+It accepts up to 100 rows, sums duplicate product IDs and checks quantity
+overflow. Catalog supplies current snapshots for each SKU. A missing or
+unpublished product or a quantity overflow rejects the whole merge.
+
+The per-user transaction lock covers the quantity increments, one cart version
+advance, and the merge receipt. An empty request saves a receipt without
+creating or advancing a cart. Replaying a committed merge with the same key
+and normalized SKU quantities returns the current cart without adding again.
+
+A terminal rejection saves a receipt under the same lock before sending
+`CART_MERGE_REJECTED` with the key and affected product ID. An already
+committed merge wins if its receipt exists. Once a rejection commits, delayed
+requests under that identity replay the rejection even if the product returns
+to sale. Both outcomes replay without consulting Catalog. A transient failure
+with no receipt leaves the request retryable. Changing the SKU quantities
+under a recorded key returns 409. Receipts are scoped to the verified user and
+survive cart cleanup.
+
 ## Catalog, Cart and Order authority
 
 Cart snapshots describe shopping intent, not purchase guarantees. Add fetches

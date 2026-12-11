@@ -28,6 +28,23 @@ model CartCheckoutRemoval {
   @@id([cartId, cartVersion])
 }
 
+model CartMergeReceipt {
+  userId            String
+  idempotencyKey    String
+  fingerprint       String
+  rejection         CartMergeRejection?
+  rejectedProductId String?
+  createdAt         DateTime            @default(now())
+
+  @@id([userId, idempotencyKey])
+}
+
+enum CartMergeRejection {
+  PRODUCT_MISSING
+  PRODUCT_UNPUBLISHED
+  QUANTITY_OVERFLOW
+}
+
 model CartItem {
   id            String   @id @default(uuid())
   cartId        String

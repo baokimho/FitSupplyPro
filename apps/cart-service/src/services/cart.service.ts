@@ -3,11 +3,13 @@ import { classifyFailure, retryOperation, correlationHeaders } from "@shared/uti
 import { fetchDependency, readResilienceConfig, createLogger, parseNodeEnv } from "@shared/utils";
 import { BadRequestError, ConflictError, NotFoundError, ServiceUnavailableError } from "@shared/utils";
 import { Prisma } from "../generated/prisma/index.js";
+import type { CartMergeRejection } from "../generated/prisma/index.js";
 import prisma from "../config/db.js";
-import { addCartItemSchema, updateCartItemSchema, removeCartItemsSchema } from "../validations/cart.schema.js";
+import { addCartItemSchema, maxCartQuantity, mergeCartSchema, updateCartItemSchema, removeCartItemsSchema } from "../validations/cart.schema.js";
 import { z } from "zod";
 import type {
   AddCartItemInput,
+  MergeCartInput,
   RemoveCartItemsInput,
   UpdateCartItemInput,
 } from "../validations/cart.schema.js";
@@ -217,20 +219,97 @@ const ownedItem = async (tx: Prisma.TransactionClient, userId: string, itemId: s
   return { cart, item };
 };
 
+const getPublishedProduct = async (productId: string) => {
+  const product = await getProductById(productId);
+  if (!product.isPublished) throw new BadRequestError("Product is not published", { productId });
+  return product;
+};
+
+const incrementCartItem = async (tx: Prisma.TransactionClient, cart: CartWithItems, product: CatalogProduct, quantity: number) => {
+  const existing = cart.items.find((item) => item.productId === product.id);
+  if ((existing?.quantity ?? 0) + quantity > maxCartQuantity) throw new BadRequestError("Cart quantity exceeds supported range");
+  const snapshot = { nameSnapshot: product.name, priceSnapshot: new Prisma.Decimal(product.price), imageSnapshot: getImageSnapshot(product) };
+  await tx.cartItem.upsert({ where: { cartId_productId: { cartId: cart.id, productId: product.id } },
+    create: { cartId: cart.id, productId: product.id, quantity, ...snapshot },
+    update: { quantity: { increment: quantity }, ...snapshot } });
+};
+
 export const addCartItemService = async (userId: string, body: AddCartItemInput) => {
   body = addCartItemSchema.parse(body);
-  const product = await getProductById(body.productId);
-  if (!product.isPublished) throw new BadRequestError("Product is not published", { productId: body.productId });
+  const product = await getPublishedProduct(body.productId);
   return withCart(userId, async (tx) => {
     const cart = await readCart(tx, userId) ?? await tx.cart.create({ data: { userId }, include: { items: true } });
-    const existing = cart.items.find((item) => item.productId === body.productId);
-    if ((existing?.quantity ?? 0) + body.quantity > 2_147_483_647) throw new BadRequestError("Cart quantity exceeds supported range");
-    const snapshot = { nameSnapshot: product.name, priceSnapshot: new Prisma.Decimal(product.price), imageSnapshot: getImageSnapshot(product) };
-    await tx.cartItem.upsert({ where: { cartId_productId: { cartId: cart.id, productId: product.id } },
-      create: { cartId: cart.id, productId: product.id, quantity: body.quantity, ...snapshot },
-      update: { quantity: { increment: body.quantity }, ...snapshot } });
+    await incrementCartItem(tx, cart, product, body.quantity);
     return bumpCart(tx, cart.id, userId);
   });
+};
+
+export const mergeCartService = async (userId: string, idempotencyKey: string, body: MergeCartInput) => {
+  const quantities = new Map<string, number>();
+  for (const { productId, quantity } of mergeCartSchema.parse(body).items) {
+    quantities.set(productId, (quantities.get(productId) ?? 0) + quantity);
+  }
+  const items = [...quantities.keys()].sort().map((productId) => ({ productId, quantity: quantities.get(productId)! }));
+  const fingerprint = createHash("sha256").update(JSON.stringify(items)).digest("hex");
+  type Rejection = { rejection: CartMergeRejection; productId: string };
+  type Outcome = { cart: ReturnType<typeof toCartResponse> } | Rejection;
+  const readReplay = async (tx: Prisma.TransactionClient): Promise<Outcome | null> => {
+    const receipt = await tx.cartMergeReceipt.findUnique({ where: { userId_idempotencyKey: { userId, idempotencyKey } } });
+    if (!receipt) return null;
+    if (receipt.fingerprint !== fingerprint) throw new ConflictError("Idempotency key was reused with a different request");
+    if (receipt.rejection && receipt.rejectedProductId) {
+      return { rejection: receipt.rejection, productId: receipt.rejectedProductId };
+    }
+    return { cart: toCartResponse(await readCart(tx, userId), userId) };
+  };
+
+  // Both terminal outcomes replay independently of Catalog.
+  const previous = await withCart(userId, readReplay);
+  const overflow = items.find(({ quantity }) => quantity > maxCartQuantity);
+  const snapshots = previous || overflow ? [] : await Promise.allSettled(items.map(({ productId }) => getProductById(productId)));
+  const outcome = previous ?? await withCart<Outcome>(userId, async (tx) => {
+    const replay = await readReplay(tx);
+    if (replay) return replay;
+
+    const recordRejection = async (rejection: CartMergeRejection, productId: string): Promise<Rejection> => {
+      await tx.cartMergeReceipt.create({ data: { userId, idempotencyKey, fingerprint, rejection, rejectedProductId: productId } });
+      return { rejection, productId };
+    };
+    if (overflow) return recordRejection("QUANTITY_OVERFLOW", overflow.productId);
+
+    const products: { product: CatalogProduct; quantity: number }[] = [];
+    for (const [index, snapshot] of snapshots.entries()) {
+      const { productId, quantity } = items[index];
+      if (snapshot.status === "rejected") {
+        if (snapshot.reason instanceof NotFoundError) return recordRejection("PRODUCT_MISSING", productId);
+        throw snapshot.reason;
+      }
+      if (!snapshot.value.isPublished) return recordRejection("PRODUCT_UNPUBLISHED", productId);
+      products.push({ product: snapshot.value, quantity });
+    }
+
+    const current = await readCart(tx, userId);
+    const tooMany = items.find(({ productId, quantity }) =>
+      (current?.items.find((item) => item.productId === productId)?.quantity ?? 0) + quantity > maxCartQuantity);
+    if (tooMany) return recordRejection("QUANTITY_OVERFLOW", tooMany.productId);
+
+    await tx.cartMergeReceipt.create({ data: { userId, idempotencyKey, fingerprint } });
+    if (!products.length) return { cart: toCartResponse(current, userId) };
+
+    const cart = current ?? await tx.cart.create({ data: { userId }, include: { items: true } });
+    for (const { product, quantity } of products) {
+      await incrementCartItem(tx, cart, product, quantity);
+    }
+    return { cart: await bumpCart(tx, cart.id, userId) };
+  });
+
+  // Send the terminal error only after the receipt transaction has committed.
+  if ("cart" in outcome) return outcome.cart;
+  const details = { idempotencyKey, productId: outcome.productId };
+  const code = "CART_MERGE_REJECTED";
+  if (outcome.rejection === "PRODUCT_MISSING") throw new NotFoundError("Product not found", details, code);
+  const message = outcome.rejection === "PRODUCT_UNPUBLISHED" ? "Product is not published" : "Cart quantity exceeds supported range";
+  throw new BadRequestError(message, details, code);
 };
 
 export const updateCartItemService = async (userId: string, itemId: string, body: UpdateCartItemInput) => {

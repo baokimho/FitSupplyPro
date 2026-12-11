@@ -20,14 +20,37 @@ export type PrismaPromise<T> = $Public.PrismaPromise<T>
 export type Cart = $Result.DefaultSelection<Prisma.$CartPayload>
 /**
  * Model CartCheckoutRemoval
- *
+ * 
  */
 export type CartCheckoutRemoval = $Result.DefaultSelection<Prisma.$CartCheckoutRemovalPayload>
+/**
+ * Model CartMergeReceipt
+ * 
+ */
+export type CartMergeReceipt = $Result.DefaultSelection<Prisma.$CartMergeReceiptPayload>
 /**
  * Model CartItem
  * 
  */
 export type CartItem = $Result.DefaultSelection<Prisma.$CartItemPayload>
+
+/**
+ * Enums
+ */
+export namespace $Enums {
+  export const CartMergeRejection: {
+  PRODUCT_MISSING: 'PRODUCT_MISSING',
+  PRODUCT_UNPUBLISHED: 'PRODUCT_UNPUBLISHED',
+  QUANTITY_OVERFLOW: 'QUANTITY_OVERFLOW'
+};
+
+export type CartMergeRejection = (typeof CartMergeRejection)[keyof typeof CartMergeRejection]
+
+}
+
+export type CartMergeRejection = $Enums.CartMergeRejection
+
+export const CartMergeRejection: typeof $Enums.CartMergeRejection
 
 /**
  * ##  Prisma Client ʲˢ
@@ -169,6 +192,16 @@ export class PrismaClient<
     * ```
     */
   get cartCheckoutRemoval(): Prisma.CartCheckoutRemovalDelegate<ExtArgs, ClientOptions>;
+
+  /**
+   * `prisma.cartMergeReceipt`: Exposes CRUD operations for the **CartMergeReceipt** model.
+    * Example usage:
+    * ```ts
+    * // Fetch zero or more CartMergeReceipts
+    * const cartMergeReceipts = await prisma.cartMergeReceipt.findMany()
+    * ```
+    */
+  get cartMergeReceipt(): Prisma.CartMergeReceiptDelegate<ExtArgs, ClientOptions>;
 
   /**
    * `prisma.cartItem`: Exposes CRUD operations for the **CartItem** model.
@@ -615,6 +648,7 @@ export namespace Prisma {
   export const ModelName: {
     Cart: 'Cart',
     CartCheckoutRemoval: 'CartCheckoutRemoval',
+    CartMergeReceipt: 'CartMergeReceipt',
     CartItem: 'CartItem'
   };
 
@@ -631,7 +665,7 @@ export namespace Prisma {
       omit: GlobalOmitOptions
     }
     meta: {
-      modelProps: "cart" | "cartCheckoutRemoval" | "cartItem"
+      modelProps: "cart" | "cartCheckoutRemoval" | "cartMergeReceipt" | "cartItem"
       txIsolationLevel: Prisma.TransactionIsolationLevel
     }
     model: {
@@ -780,6 +814,80 @@ export namespace Prisma {
           count: {
             args: Prisma.CartCheckoutRemovalCountArgs<ExtArgs>
             result: $Utils.Optional<CartCheckoutRemovalCountAggregateOutputType> | number
+          }
+        }
+      }
+      CartMergeReceipt: {
+        payload: Prisma.$CartMergeReceiptPayload<ExtArgs>
+        fields: Prisma.CartMergeReceiptFieldRefs
+        operations: {
+          findUnique: {
+            args: Prisma.CartMergeReceiptFindUniqueArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$CartMergeReceiptPayload> | null
+          }
+          findUniqueOrThrow: {
+            args: Prisma.CartMergeReceiptFindUniqueOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$CartMergeReceiptPayload>
+          }
+          findFirst: {
+            args: Prisma.CartMergeReceiptFindFirstArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$CartMergeReceiptPayload> | null
+          }
+          findFirstOrThrow: {
+            args: Prisma.CartMergeReceiptFindFirstOrThrowArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$CartMergeReceiptPayload>
+          }
+          findMany: {
+            args: Prisma.CartMergeReceiptFindManyArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$CartMergeReceiptPayload>[]
+          }
+          create: {
+            args: Prisma.CartMergeReceiptCreateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$CartMergeReceiptPayload>
+          }
+          createMany: {
+            args: Prisma.CartMergeReceiptCreateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          createManyAndReturn: {
+            args: Prisma.CartMergeReceiptCreateManyAndReturnArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$CartMergeReceiptPayload>[]
+          }
+          delete: {
+            args: Prisma.CartMergeReceiptDeleteArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$CartMergeReceiptPayload>
+          }
+          update: {
+            args: Prisma.CartMergeReceiptUpdateArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$CartMergeReceiptPayload>
+          }
+          deleteMany: {
+            args: Prisma.CartMergeReceiptDeleteManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          updateMany: {
+            args: Prisma.CartMergeReceiptUpdateManyArgs<ExtArgs>
+            result: BatchPayload
+          }
+          updateManyAndReturn: {
+            args: Prisma.CartMergeReceiptUpdateManyAndReturnArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$CartMergeReceiptPayload>[]
+          }
+          upsert: {
+            args: Prisma.CartMergeReceiptUpsertArgs<ExtArgs>
+            result: $Utils.PayloadToResult<Prisma.$CartMergeReceiptPayload>
+          }
+          aggregate: {
+            args: Prisma.CartMergeReceiptAggregateArgs<ExtArgs>
+            result: $Utils.Optional<AggregateCartMergeReceipt>
+          }
+          groupBy: {
+            args: Prisma.CartMergeReceiptGroupByArgs<ExtArgs>
+            result: $Utils.Optional<CartMergeReceiptGroupByOutputType>[]
+          }
+          count: {
+            args: Prisma.CartMergeReceiptCountArgs<ExtArgs>
+            result: $Utils.Optional<CartMergeReceiptCountAggregateOutputType> | number
           }
         }
       }
@@ -967,6 +1075,7 @@ export namespace Prisma {
   export type GlobalOmitConfig = {
     cart?: CartOmit
     cartCheckoutRemoval?: CartCheckoutRemovalOmit
+    cartMergeReceipt?: CartMergeReceiptOmit
     cartItem?: CartItemOmit
   }
 
@@ -2304,55 +2413,55 @@ export namespace Prisma {
     where?: CartCheckoutRemovalWhereInput
     /**
      * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
-     *
+     * 
      * Determine the order of CartCheckoutRemovals to fetch.
      */
     orderBy?: CartCheckoutRemovalOrderByWithRelationInput | CartCheckoutRemovalOrderByWithRelationInput[]
     /**
      * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
-     *
+     * 
      * Sets the start position
      */
     cursor?: CartCheckoutRemovalWhereUniqueInput
     /**
      * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
-     *
+     * 
      * Take `±n` CartCheckoutRemovals from the position of the cursor.
      */
     take?: number
     /**
      * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
-     *
+     * 
      * Skip the first `n` CartCheckoutRemovals.
      */
     skip?: number
     /**
      * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
-     *
+     * 
      * Count returned CartCheckoutRemovals
     **/
     _count?: true | CartCheckoutRemovalCountAggregateInputType
     /**
      * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
-     *
+     * 
      * Select which fields to average
     **/
     _avg?: CartCheckoutRemovalAvgAggregateInputType
     /**
      * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
-     *
+     * 
      * Select which fields to sum
     **/
     _sum?: CartCheckoutRemovalSumAggregateInputType
     /**
      * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
-     *
+     * 
      * Select which fields to find the minimum value
     **/
     _min?: CartCheckoutRemovalMinAggregateInputType
     /**
      * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
-     *
+     * 
      * Select which fields to find the maximum value
     **/
     _max?: CartCheckoutRemovalMaxAggregateInputType
@@ -2540,13 +2649,13 @@ export namespace Prisma {
      * @example
      * // Get all CartCheckoutRemovals
      * const cartCheckoutRemovals = await prisma.cartCheckoutRemoval.findMany()
-     *
+     * 
      * // Get first 10 CartCheckoutRemovals
      * const cartCheckoutRemovals = await prisma.cartCheckoutRemoval.findMany({ take: 10 })
-     *
+     * 
      * // Only select the `cartId`
      * const cartCheckoutRemovalWithCartIdOnly = await prisma.cartCheckoutRemoval.findMany({ select: { cartId: true } })
-     *
+     * 
      */
     findMany<T extends CartCheckoutRemovalFindManyArgs>(args?: SelectSubset<T, CartCheckoutRemovalFindManyArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$CartCheckoutRemovalPayload<ExtArgs>, T, "findMany", GlobalOmitOptions>>
 
@@ -2560,7 +2669,7 @@ export namespace Prisma {
      *     // ... data to create a CartCheckoutRemoval
      *   }
      * })
-     *
+     * 
      */
     create<T extends CartCheckoutRemovalCreateArgs>(args: SelectSubset<T, CartCheckoutRemovalCreateArgs<ExtArgs>>): Prisma__CartCheckoutRemovalClient<$Result.GetResult<Prisma.$CartCheckoutRemovalPayload<ExtArgs>, T, "create", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
 
@@ -2574,7 +2683,7 @@ export namespace Prisma {
      *     // ... provide data here
      *   ]
      * })
-     *
+     *     
      */
     createMany<T extends CartCheckoutRemovalCreateManyArgs>(args?: SelectSubset<T, CartCheckoutRemovalCreateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
 
@@ -2588,7 +2697,7 @@ export namespace Prisma {
      *     // ... provide data here
      *   ]
      * })
-     *
+     * 
      * // Create many CartCheckoutRemovals and only return the `cartId`
      * const cartCheckoutRemovalWithCartIdOnly = await prisma.cartCheckoutRemoval.createManyAndReturn({
      *   select: { cartId: true },
@@ -2598,7 +2707,7 @@ export namespace Prisma {
      * })
      * Note, that providing `undefined` is treated as the value not being there.
      * Read more here: https://pris.ly/d/null-undefined
-     *
+     * 
      */
     createManyAndReturn<T extends CartCheckoutRemovalCreateManyAndReturnArgs>(args?: SelectSubset<T, CartCheckoutRemovalCreateManyAndReturnArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$CartCheckoutRemovalPayload<ExtArgs>, T, "createManyAndReturn", GlobalOmitOptions>>
 
@@ -2612,7 +2721,7 @@ export namespace Prisma {
      *     // ... filter to delete one CartCheckoutRemoval
      *   }
      * })
-     *
+     * 
      */
     delete<T extends CartCheckoutRemovalDeleteArgs>(args: SelectSubset<T, CartCheckoutRemovalDeleteArgs<ExtArgs>>): Prisma__CartCheckoutRemovalClient<$Result.GetResult<Prisma.$CartCheckoutRemovalPayload<ExtArgs>, T, "delete", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
 
@@ -2629,7 +2738,7 @@ export namespace Prisma {
      *     // ... provide data here
      *   }
      * })
-     *
+     * 
      */
     update<T extends CartCheckoutRemovalUpdateArgs>(args: SelectSubset<T, CartCheckoutRemovalUpdateArgs<ExtArgs>>): Prisma__CartCheckoutRemovalClient<$Result.GetResult<Prisma.$CartCheckoutRemovalPayload<ExtArgs>, T, "update", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
 
@@ -2643,7 +2752,7 @@ export namespace Prisma {
      *     // ... provide filter here
      *   }
      * })
-     *
+     * 
      */
     deleteMany<T extends CartCheckoutRemovalDeleteManyArgs>(args?: SelectSubset<T, CartCheckoutRemovalDeleteManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
 
@@ -2662,7 +2771,7 @@ export namespace Prisma {
      *     // ... provide data here
      *   }
      * })
-     *
+     * 
      */
     updateMany<T extends CartCheckoutRemovalUpdateManyArgs>(args: SelectSubset<T, CartCheckoutRemovalUpdateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
 
@@ -2679,7 +2788,7 @@ export namespace Prisma {
      *     // ... provide data here
      *   ]
      * })
-     *
+     * 
      * // Update zero or more CartCheckoutRemovals and only return the `cartId`
      * const cartCheckoutRemovalWithCartIdOnly = await prisma.cartCheckoutRemoval.updateManyAndReturn({
      *   select: { cartId: true },
@@ -2692,7 +2801,7 @@ export namespace Prisma {
      * })
      * Note, that providing `undefined` is treated as the value not being there.
      * Read more here: https://pris.ly/d/null-undefined
-     *
+     * 
      */
     updateManyAndReturn<T extends CartCheckoutRemovalUpdateManyAndReturnArgs>(args: SelectSubset<T, CartCheckoutRemovalUpdateManyAndReturnArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$CartCheckoutRemovalPayload<ExtArgs>, T, "updateManyAndReturn", GlobalOmitOptions>>
 
@@ -2781,7 +2890,7 @@ export namespace Prisma {
      *     _all: true
      *   },
      * })
-     *
+     * 
     **/
     groupBy<
       T extends CartCheckoutRemovalGroupByArgs,
@@ -2890,7 +2999,7 @@ export namespace Prisma {
     readonly fingerprint: FieldRef<"CartCheckoutRemoval", 'String'>
     readonly createdAt: FieldRef<"CartCheckoutRemoval", 'DateTime'>
   }
-
+    
 
   // Custom InputTypes
   /**
@@ -2959,31 +3068,31 @@ export namespace Prisma {
     where?: CartCheckoutRemovalWhereInput
     /**
      * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
-     *
+     * 
      * Determine the order of CartCheckoutRemovals to fetch.
      */
     orderBy?: CartCheckoutRemovalOrderByWithRelationInput | CartCheckoutRemovalOrderByWithRelationInput[]
     /**
      * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
-     *
+     * 
      * Sets the position for searching for CartCheckoutRemovals.
      */
     cursor?: CartCheckoutRemovalWhereUniqueInput
     /**
      * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
-     *
+     * 
      * Take `±n` CartCheckoutRemovals from the position of the cursor.
      */
     take?: number
     /**
      * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
-     *
+     * 
      * Skip the first `n` CartCheckoutRemovals.
      */
     skip?: number
     /**
      * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
-     *
+     * 
      * Filter by unique combinations of CartCheckoutRemovals.
      */
     distinct?: CartCheckoutRemovalScalarFieldEnum | CartCheckoutRemovalScalarFieldEnum[]
@@ -3011,31 +3120,31 @@ export namespace Prisma {
     where?: CartCheckoutRemovalWhereInput
     /**
      * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
-     *
+     * 
      * Determine the order of CartCheckoutRemovals to fetch.
      */
     orderBy?: CartCheckoutRemovalOrderByWithRelationInput | CartCheckoutRemovalOrderByWithRelationInput[]
     /**
      * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
-     *
+     * 
      * Sets the position for searching for CartCheckoutRemovals.
      */
     cursor?: CartCheckoutRemovalWhereUniqueInput
     /**
      * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
-     *
+     * 
      * Take `±n` CartCheckoutRemovals from the position of the cursor.
      */
     take?: number
     /**
      * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
-     *
+     * 
      * Skip the first `n` CartCheckoutRemovals.
      */
     skip?: number
     /**
      * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
-     *
+     * 
      * Filter by unique combinations of CartCheckoutRemovals.
      */
     distinct?: CartCheckoutRemovalScalarFieldEnum | CartCheckoutRemovalScalarFieldEnum[]
@@ -3063,31 +3172,31 @@ export namespace Prisma {
     where?: CartCheckoutRemovalWhereInput
     /**
      * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
-     *
+     * 
      * Determine the order of CartCheckoutRemovals to fetch.
      */
     orderBy?: CartCheckoutRemovalOrderByWithRelationInput | CartCheckoutRemovalOrderByWithRelationInput[]
     /**
      * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
-     *
+     * 
      * Sets the position for listing CartCheckoutRemovals.
      */
     cursor?: CartCheckoutRemovalWhereUniqueInput
     /**
      * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
-     *
+     * 
      * Take `±n` CartCheckoutRemovals from the position of the cursor.
      */
     take?: number
     /**
      * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
-     *
+     * 
      * Skip the first `n` CartCheckoutRemovals.
      */
     skip?: number
     /**
      * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
-     *
+     * 
      * Filter by unique combinations of CartCheckoutRemovals.
      */
     distinct?: CartCheckoutRemovalScalarFieldEnum | CartCheckoutRemovalScalarFieldEnum[]
@@ -3305,6 +3414,1019 @@ export namespace Prisma {
      * Choose, which related nodes to fetch as well
      */
     include?: CartCheckoutRemovalInclude<ExtArgs> | null
+  }
+
+
+  /**
+   * Model CartMergeReceipt
+   */
+
+  export type AggregateCartMergeReceipt = {
+    _count: CartMergeReceiptCountAggregateOutputType | null
+    _min: CartMergeReceiptMinAggregateOutputType | null
+    _max: CartMergeReceiptMaxAggregateOutputType | null
+  }
+
+  export type CartMergeReceiptMinAggregateOutputType = {
+    userId: string | null
+    idempotencyKey: string | null
+    fingerprint: string | null
+    rejection: $Enums.CartMergeRejection | null
+    rejectedProductId: string | null
+    createdAt: Date | null
+  }
+
+  export type CartMergeReceiptMaxAggregateOutputType = {
+    userId: string | null
+    idempotencyKey: string | null
+    fingerprint: string | null
+    rejection: $Enums.CartMergeRejection | null
+    rejectedProductId: string | null
+    createdAt: Date | null
+  }
+
+  export type CartMergeReceiptCountAggregateOutputType = {
+    userId: number
+    idempotencyKey: number
+    fingerprint: number
+    rejection: number
+    rejectedProductId: number
+    createdAt: number
+    _all: number
+  }
+
+
+  export type CartMergeReceiptMinAggregateInputType = {
+    userId?: true
+    idempotencyKey?: true
+    fingerprint?: true
+    rejection?: true
+    rejectedProductId?: true
+    createdAt?: true
+  }
+
+  export type CartMergeReceiptMaxAggregateInputType = {
+    userId?: true
+    idempotencyKey?: true
+    fingerprint?: true
+    rejection?: true
+    rejectedProductId?: true
+    createdAt?: true
+  }
+
+  export type CartMergeReceiptCountAggregateInputType = {
+    userId?: true
+    idempotencyKey?: true
+    fingerprint?: true
+    rejection?: true
+    rejectedProductId?: true
+    createdAt?: true
+    _all?: true
+  }
+
+  export type CartMergeReceiptAggregateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which CartMergeReceipt to aggregate.
+     */
+    where?: CartMergeReceiptWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of CartMergeReceipts to fetch.
+     */
+    orderBy?: CartMergeReceiptOrderByWithRelationInput | CartMergeReceiptOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the start position
+     */
+    cursor?: CartMergeReceiptWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` CartMergeReceipts from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` CartMergeReceipts.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Count returned CartMergeReceipts
+    **/
+    _count?: true | CartMergeReceiptCountAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the minimum value
+    **/
+    _min?: CartMergeReceiptMinAggregateInputType
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/aggregations Aggregation Docs}
+     * 
+     * Select which fields to find the maximum value
+    **/
+    _max?: CartMergeReceiptMaxAggregateInputType
+  }
+
+  export type GetCartMergeReceiptAggregateType<T extends CartMergeReceiptAggregateArgs> = {
+        [P in keyof T & keyof AggregateCartMergeReceipt]: P extends '_count' | 'count'
+      ? T[P] extends true
+        ? number
+        : GetScalarType<T[P], AggregateCartMergeReceipt[P]>
+      : GetScalarType<T[P], AggregateCartMergeReceipt[P]>
+  }
+
+
+
+
+  export type CartMergeReceiptGroupByArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    where?: CartMergeReceiptWhereInput
+    orderBy?: CartMergeReceiptOrderByWithAggregationInput | CartMergeReceiptOrderByWithAggregationInput[]
+    by: CartMergeReceiptScalarFieldEnum[] | CartMergeReceiptScalarFieldEnum
+    having?: CartMergeReceiptScalarWhereWithAggregatesInput
+    take?: number
+    skip?: number
+    _count?: CartMergeReceiptCountAggregateInputType | true
+    _min?: CartMergeReceiptMinAggregateInputType
+    _max?: CartMergeReceiptMaxAggregateInputType
+  }
+
+  export type CartMergeReceiptGroupByOutputType = {
+    userId: string
+    idempotencyKey: string
+    fingerprint: string
+    rejection: $Enums.CartMergeRejection | null
+    rejectedProductId: string | null
+    createdAt: Date
+    _count: CartMergeReceiptCountAggregateOutputType | null
+    _min: CartMergeReceiptMinAggregateOutputType | null
+    _max: CartMergeReceiptMaxAggregateOutputType | null
+  }
+
+  type GetCartMergeReceiptGroupByPayload<T extends CartMergeReceiptGroupByArgs> = Prisma.PrismaPromise<
+    Array<
+      PickEnumerable<CartMergeReceiptGroupByOutputType, T['by']> &
+        {
+          [P in ((keyof T) & (keyof CartMergeReceiptGroupByOutputType))]: P extends '_count'
+            ? T[P] extends boolean
+              ? number
+              : GetScalarType<T[P], CartMergeReceiptGroupByOutputType[P]>
+            : GetScalarType<T[P], CartMergeReceiptGroupByOutputType[P]>
+        }
+      >
+    >
+
+
+  export type CartMergeReceiptSelect<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    userId?: boolean
+    idempotencyKey?: boolean
+    fingerprint?: boolean
+    rejection?: boolean
+    rejectedProductId?: boolean
+    createdAt?: boolean
+  }, ExtArgs["result"]["cartMergeReceipt"]>
+
+  export type CartMergeReceiptSelectCreateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    userId?: boolean
+    idempotencyKey?: boolean
+    fingerprint?: boolean
+    rejection?: boolean
+    rejectedProductId?: boolean
+    createdAt?: boolean
+  }, ExtArgs["result"]["cartMergeReceipt"]>
+
+  export type CartMergeReceiptSelectUpdateManyAndReturn<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetSelect<{
+    userId?: boolean
+    idempotencyKey?: boolean
+    fingerprint?: boolean
+    rejection?: boolean
+    rejectedProductId?: boolean
+    createdAt?: boolean
+  }, ExtArgs["result"]["cartMergeReceipt"]>
+
+  export type CartMergeReceiptSelectScalar = {
+    userId?: boolean
+    idempotencyKey?: boolean
+    fingerprint?: boolean
+    rejection?: boolean
+    rejectedProductId?: boolean
+    createdAt?: boolean
+  }
+
+  export type CartMergeReceiptOmit<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = $Extensions.GetOmit<"userId" | "idempotencyKey" | "fingerprint" | "rejection" | "rejectedProductId" | "createdAt", ExtArgs["result"]["cartMergeReceipt"]>
+
+  export type $CartMergeReceiptPayload<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    name: "CartMergeReceipt"
+    objects: {}
+    scalars: $Extensions.GetPayloadResult<{
+      userId: string
+      idempotencyKey: string
+      fingerprint: string
+      rejection: $Enums.CartMergeRejection | null
+      rejectedProductId: string | null
+      createdAt: Date
+    }, ExtArgs["result"]["cartMergeReceipt"]>
+    composites: {}
+  }
+
+  type CartMergeReceiptGetPayload<S extends boolean | null | undefined | CartMergeReceiptDefaultArgs> = $Result.GetResult<Prisma.$CartMergeReceiptPayload, S>
+
+  type CartMergeReceiptCountArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> =
+    Omit<CartMergeReceiptFindManyArgs, 'select' | 'include' | 'distinct' | 'omit'> & {
+      select?: CartMergeReceiptCountAggregateInputType | true
+    }
+
+  export interface CartMergeReceiptDelegate<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> {
+    [K: symbol]: { types: Prisma.TypeMap<ExtArgs>['model']['CartMergeReceipt'], meta: { name: 'CartMergeReceipt' } }
+    /**
+     * Find zero or one CartMergeReceipt that matches the filter.
+     * @param {CartMergeReceiptFindUniqueArgs} args - Arguments to find a CartMergeReceipt
+     * @example
+     * // Get one CartMergeReceipt
+     * const cartMergeReceipt = await prisma.cartMergeReceipt.findUnique({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUnique<T extends CartMergeReceiptFindUniqueArgs>(args: SelectSubset<T, CartMergeReceiptFindUniqueArgs<ExtArgs>>): Prisma__CartMergeReceiptClient<$Result.GetResult<Prisma.$CartMergeReceiptPayload<ExtArgs>, T, "findUnique", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find one CartMergeReceipt that matches the filter or throw an error with `error.code='P2025'`
+     * if no matches were found.
+     * @param {CartMergeReceiptFindUniqueOrThrowArgs} args - Arguments to find a CartMergeReceipt
+     * @example
+     * // Get one CartMergeReceipt
+     * const cartMergeReceipt = await prisma.cartMergeReceipt.findUniqueOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findUniqueOrThrow<T extends CartMergeReceiptFindUniqueOrThrowArgs>(args: SelectSubset<T, CartMergeReceiptFindUniqueOrThrowArgs<ExtArgs>>): Prisma__CartMergeReceiptClient<$Result.GetResult<Prisma.$CartMergeReceiptPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first CartMergeReceipt that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {CartMergeReceiptFindFirstArgs} args - Arguments to find a CartMergeReceipt
+     * @example
+     * // Get one CartMergeReceipt
+     * const cartMergeReceipt = await prisma.cartMergeReceipt.findFirst({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirst<T extends CartMergeReceiptFindFirstArgs>(args?: SelectSubset<T, CartMergeReceiptFindFirstArgs<ExtArgs>>): Prisma__CartMergeReceiptClient<$Result.GetResult<Prisma.$CartMergeReceiptPayload<ExtArgs>, T, "findFirst", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find the first CartMergeReceipt that matches the filter or
+     * throw `PrismaKnownClientError` with `P2025` code if no matches were found.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {CartMergeReceiptFindFirstOrThrowArgs} args - Arguments to find a CartMergeReceipt
+     * @example
+     * // Get one CartMergeReceipt
+     * const cartMergeReceipt = await prisma.cartMergeReceipt.findFirstOrThrow({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     */
+    findFirstOrThrow<T extends CartMergeReceiptFindFirstOrThrowArgs>(args?: SelectSubset<T, CartMergeReceiptFindFirstOrThrowArgs<ExtArgs>>): Prisma__CartMergeReceiptClient<$Result.GetResult<Prisma.$CartMergeReceiptPayload<ExtArgs>, T, "findFirstOrThrow", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Find zero or more CartMergeReceipts that matches the filter.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {CartMergeReceiptFindManyArgs} args - Arguments to filter and select certain fields only.
+     * @example
+     * // Get all CartMergeReceipts
+     * const cartMergeReceipts = await prisma.cartMergeReceipt.findMany()
+     * 
+     * // Get first 10 CartMergeReceipts
+     * const cartMergeReceipts = await prisma.cartMergeReceipt.findMany({ take: 10 })
+     * 
+     * // Only select the `userId`
+     * const cartMergeReceiptWithUserIdOnly = await prisma.cartMergeReceipt.findMany({ select: { userId: true } })
+     * 
+     */
+    findMany<T extends CartMergeReceiptFindManyArgs>(args?: SelectSubset<T, CartMergeReceiptFindManyArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$CartMergeReceiptPayload<ExtArgs>, T, "findMany", GlobalOmitOptions>>
+
+    /**
+     * Create a CartMergeReceipt.
+     * @param {CartMergeReceiptCreateArgs} args - Arguments to create a CartMergeReceipt.
+     * @example
+     * // Create one CartMergeReceipt
+     * const CartMergeReceipt = await prisma.cartMergeReceipt.create({
+     *   data: {
+     *     // ... data to create a CartMergeReceipt
+     *   }
+     * })
+     * 
+     */
+    create<T extends CartMergeReceiptCreateArgs>(args: SelectSubset<T, CartMergeReceiptCreateArgs<ExtArgs>>): Prisma__CartMergeReceiptClient<$Result.GetResult<Prisma.$CartMergeReceiptPayload<ExtArgs>, T, "create", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Create many CartMergeReceipts.
+     * @param {CartMergeReceiptCreateManyArgs} args - Arguments to create many CartMergeReceipts.
+     * @example
+     * // Create many CartMergeReceipts
+     * const cartMergeReceipt = await prisma.cartMergeReceipt.createMany({
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     *     
+     */
+    createMany<T extends CartMergeReceiptCreateManyArgs>(args?: SelectSubset<T, CartMergeReceiptCreateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Create many CartMergeReceipts and returns the data saved in the database.
+     * @param {CartMergeReceiptCreateManyAndReturnArgs} args - Arguments to create many CartMergeReceipts.
+     * @example
+     * // Create many CartMergeReceipts
+     * const cartMergeReceipt = await prisma.cartMergeReceipt.createManyAndReturn({
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * 
+     * // Create many CartMergeReceipts and only return the `userId`
+     * const cartMergeReceiptWithUserIdOnly = await prisma.cartMergeReceipt.createManyAndReturn({
+     *   select: { userId: true },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * 
+     */
+    createManyAndReturn<T extends CartMergeReceiptCreateManyAndReturnArgs>(args?: SelectSubset<T, CartMergeReceiptCreateManyAndReturnArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$CartMergeReceiptPayload<ExtArgs>, T, "createManyAndReturn", GlobalOmitOptions>>
+
+    /**
+     * Delete a CartMergeReceipt.
+     * @param {CartMergeReceiptDeleteArgs} args - Arguments to delete one CartMergeReceipt.
+     * @example
+     * // Delete one CartMergeReceipt
+     * const CartMergeReceipt = await prisma.cartMergeReceipt.delete({
+     *   where: {
+     *     // ... filter to delete one CartMergeReceipt
+     *   }
+     * })
+     * 
+     */
+    delete<T extends CartMergeReceiptDeleteArgs>(args: SelectSubset<T, CartMergeReceiptDeleteArgs<ExtArgs>>): Prisma__CartMergeReceiptClient<$Result.GetResult<Prisma.$CartMergeReceiptPayload<ExtArgs>, T, "delete", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Update one CartMergeReceipt.
+     * @param {CartMergeReceiptUpdateArgs} args - Arguments to update one CartMergeReceipt.
+     * @example
+     * // Update one CartMergeReceipt
+     * const cartMergeReceipt = await prisma.cartMergeReceipt.update({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    update<T extends CartMergeReceiptUpdateArgs>(args: SelectSubset<T, CartMergeReceiptUpdateArgs<ExtArgs>>): Prisma__CartMergeReceiptClient<$Result.GetResult<Prisma.$CartMergeReceiptPayload<ExtArgs>, T, "update", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+    /**
+     * Delete zero or more CartMergeReceipts.
+     * @param {CartMergeReceiptDeleteManyArgs} args - Arguments to filter CartMergeReceipts to delete.
+     * @example
+     * // Delete a few CartMergeReceipts
+     * const { count } = await prisma.cartMergeReceipt.deleteMany({
+     *   where: {
+     *     // ... provide filter here
+     *   }
+     * })
+     * 
+     */
+    deleteMany<T extends CartMergeReceiptDeleteManyArgs>(args?: SelectSubset<T, CartMergeReceiptDeleteManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Update zero or more CartMergeReceipts.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {CartMergeReceiptUpdateManyArgs} args - Arguments to update one or more rows.
+     * @example
+     * // Update many CartMergeReceipts
+     * const cartMergeReceipt = await prisma.cartMergeReceipt.updateMany({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: {
+     *     // ... provide data here
+     *   }
+     * })
+     * 
+     */
+    updateMany<T extends CartMergeReceiptUpdateManyArgs>(args: SelectSubset<T, CartMergeReceiptUpdateManyArgs<ExtArgs>>): Prisma.PrismaPromise<BatchPayload>
+
+    /**
+     * Update zero or more CartMergeReceipts and returns the data updated in the database.
+     * @param {CartMergeReceiptUpdateManyAndReturnArgs} args - Arguments to update many CartMergeReceipts.
+     * @example
+     * // Update many CartMergeReceipts
+     * const cartMergeReceipt = await prisma.cartMergeReceipt.updateManyAndReturn({
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * 
+     * // Update zero or more CartMergeReceipts and only return the `userId`
+     * const cartMergeReceiptWithUserIdOnly = await prisma.cartMergeReceipt.updateManyAndReturn({
+     *   select: { userId: true },
+     *   where: {
+     *     // ... provide filter here
+     *   },
+     *   data: [
+     *     // ... provide data here
+     *   ]
+     * })
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * 
+     */
+    updateManyAndReturn<T extends CartMergeReceiptUpdateManyAndReturnArgs>(args: SelectSubset<T, CartMergeReceiptUpdateManyAndReturnArgs<ExtArgs>>): Prisma.PrismaPromise<$Result.GetResult<Prisma.$CartMergeReceiptPayload<ExtArgs>, T, "updateManyAndReturn", GlobalOmitOptions>>
+
+    /**
+     * Create or update one CartMergeReceipt.
+     * @param {CartMergeReceiptUpsertArgs} args - Arguments to update or create a CartMergeReceipt.
+     * @example
+     * // Update or create a CartMergeReceipt
+     * const cartMergeReceipt = await prisma.cartMergeReceipt.upsert({
+     *   create: {
+     *     // ... data to create a CartMergeReceipt
+     *   },
+     *   update: {
+     *     // ... in case it already exists, update
+     *   },
+     *   where: {
+     *     // ... the filter for the CartMergeReceipt we want to update
+     *   }
+     * })
+     */
+    upsert<T extends CartMergeReceiptUpsertArgs>(args: SelectSubset<T, CartMergeReceiptUpsertArgs<ExtArgs>>): Prisma__CartMergeReceiptClient<$Result.GetResult<Prisma.$CartMergeReceiptPayload<ExtArgs>, T, "upsert", GlobalOmitOptions>, never, ExtArgs, GlobalOmitOptions>
+
+
+    /**
+     * Count the number of CartMergeReceipts.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {CartMergeReceiptCountArgs} args - Arguments to filter CartMergeReceipts to count.
+     * @example
+     * // Count the number of CartMergeReceipts
+     * const count = await prisma.cartMergeReceipt.count({
+     *   where: {
+     *     // ... the filter for the CartMergeReceipts we want to count
+     *   }
+     * })
+    **/
+    count<T extends CartMergeReceiptCountArgs>(
+      args?: Subset<T, CartMergeReceiptCountArgs>,
+    ): Prisma.PrismaPromise<
+      T extends $Utils.Record<'select', any>
+        ? T['select'] extends true
+          ? number
+          : GetScalarType<T['select'], CartMergeReceiptCountAggregateOutputType>
+        : number
+    >
+
+    /**
+     * Allows you to perform aggregations operations on a CartMergeReceipt.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {CartMergeReceiptAggregateArgs} args - Select which aggregations you would like to apply and on what fields.
+     * @example
+     * // Ordered by age ascending
+     * // Where email contains prisma.io
+     * // Limited to the 10 users
+     * const aggregations = await prisma.user.aggregate({
+     *   _avg: {
+     *     age: true,
+     *   },
+     *   where: {
+     *     email: {
+     *       contains: "prisma.io",
+     *     },
+     *   },
+     *   orderBy: {
+     *     age: "asc",
+     *   },
+     *   take: 10,
+     * })
+    **/
+    aggregate<T extends CartMergeReceiptAggregateArgs>(args: Subset<T, CartMergeReceiptAggregateArgs>): Prisma.PrismaPromise<GetCartMergeReceiptAggregateType<T>>
+
+    /**
+     * Group by CartMergeReceipt.
+     * Note, that providing `undefined` is treated as the value not being there.
+     * Read more here: https://pris.ly/d/null-undefined
+     * @param {CartMergeReceiptGroupByArgs} args - Group by arguments.
+     * @example
+     * // Group by city, order by createdAt, get count
+     * const result = await prisma.user.groupBy({
+     *   by: ['city', 'createdAt'],
+     *   orderBy: {
+     *     createdAt: true
+     *   },
+     *   _count: {
+     *     _all: true
+     *   },
+     * })
+     * 
+    **/
+    groupBy<
+      T extends CartMergeReceiptGroupByArgs,
+      HasSelectOrTake extends Or<
+        Extends<'skip', Keys<T>>,
+        Extends<'take', Keys<T>>
+      >,
+      OrderByArg extends True extends HasSelectOrTake
+        ? { orderBy: CartMergeReceiptGroupByArgs['orderBy'] }
+        : { orderBy?: CartMergeReceiptGroupByArgs['orderBy'] },
+      OrderFields extends ExcludeUnderscoreKeys<Keys<MaybeTupleToUnion<T['orderBy']>>>,
+      ByFields extends MaybeTupleToUnion<T['by']>,
+      ByValid extends Has<ByFields, OrderFields>,
+      HavingFields extends GetHavingFields<T['having']>,
+      HavingValid extends Has<ByFields, HavingFields>,
+      ByEmpty extends T['by'] extends never[] ? True : False,
+      InputErrors extends ByEmpty extends True
+      ? `Error: "by" must not be empty.`
+      : HavingValid extends False
+      ? {
+          [P in HavingFields]: P extends ByFields
+            ? never
+            : P extends string
+            ? `Error: Field "${P}" used in "having" needs to be provided in "by".`
+            : [
+                Error,
+                'Field ',
+                P,
+                ` in "having" needs to be provided in "by"`,
+              ]
+        }[HavingFields]
+      : 'take' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "take", you also need to provide "orderBy"'
+      : 'skip' extends Keys<T>
+      ? 'orderBy' extends Keys<T>
+        ? ByValid extends True
+          ? {}
+          : {
+              [P in OrderFields]: P extends ByFields
+                ? never
+                : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+            }[OrderFields]
+        : 'Error: If you provide "skip", you also need to provide "orderBy"'
+      : ByValid extends True
+      ? {}
+      : {
+          [P in OrderFields]: P extends ByFields
+            ? never
+            : `Error: Field "${P}" in "orderBy" needs to be provided in "by"`
+        }[OrderFields]
+    >(args: SubsetIntersection<T, CartMergeReceiptGroupByArgs, OrderByArg> & InputErrors): {} extends InputErrors ? GetCartMergeReceiptGroupByPayload<T> : Prisma.PrismaPromise<InputErrors>
+  /**
+   * Fields of the CartMergeReceipt model
+   */
+  readonly fields: CartMergeReceiptFieldRefs;
+  }
+
+  /**
+   * The delegate class that acts as a "Promise-like" for CartMergeReceipt.
+   * Why is this prefixed with `Prisma__`?
+   * Because we want to prevent naming conflicts as mentioned in
+   * https://github.com/prisma/prisma-client-js/issues/707
+   */
+  export interface Prisma__CartMergeReceiptClient<T, Null = never, ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
+    readonly [Symbol.toStringTag]: "PrismaPromise"
+    /**
+     * Attaches callbacks for the resolution and/or rejection of the Promise.
+     * @param onfulfilled The callback to execute when the Promise is resolved.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of which ever callback is executed.
+     */
+    then<TResult1 = T, TResult2 = never>(onfulfilled?: ((value: T) => TResult1 | PromiseLike<TResult1>) | undefined | null, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | undefined | null): $Utils.JsPromise<TResult1 | TResult2>
+    /**
+     * Attaches a callback for only the rejection of the Promise.
+     * @param onrejected The callback to execute when the Promise is rejected.
+     * @returns A Promise for the completion of the callback.
+     */
+    catch<TResult = never>(onrejected?: ((reason: any) => TResult | PromiseLike<TResult>) | undefined | null): $Utils.JsPromise<T | TResult>
+    /**
+     * Attaches a callback that is invoked when the Promise is settled (fulfilled or rejected). The
+     * resolved value cannot be modified from the callback.
+     * @param onfinally The callback to execute when the Promise is settled (fulfilled or rejected).
+     * @returns A Promise for the completion of the callback.
+     */
+    finally(onfinally?: (() => void) | undefined | null): $Utils.JsPromise<T>
+  }
+
+
+
+
+  /**
+   * Fields of the CartMergeReceipt model
+   */
+  interface CartMergeReceiptFieldRefs {
+    readonly userId: FieldRef<"CartMergeReceipt", 'String'>
+    readonly idempotencyKey: FieldRef<"CartMergeReceipt", 'String'>
+    readonly fingerprint: FieldRef<"CartMergeReceipt", 'String'>
+    readonly rejection: FieldRef<"CartMergeReceipt", 'CartMergeRejection'>
+    readonly rejectedProductId: FieldRef<"CartMergeReceipt", 'String'>
+    readonly createdAt: FieldRef<"CartMergeReceipt", 'DateTime'>
+  }
+    
+
+  // Custom InputTypes
+  /**
+   * CartMergeReceipt findUnique
+   */
+  export type CartMergeReceiptFindUniqueArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the CartMergeReceipt
+     */
+    select?: CartMergeReceiptSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the CartMergeReceipt
+     */
+    omit?: CartMergeReceiptOmit<ExtArgs> | null
+    /**
+     * Filter, which CartMergeReceipt to fetch.
+     */
+    where: CartMergeReceiptWhereUniqueInput
+  }
+
+  /**
+   * CartMergeReceipt findUniqueOrThrow
+   */
+  export type CartMergeReceiptFindUniqueOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the CartMergeReceipt
+     */
+    select?: CartMergeReceiptSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the CartMergeReceipt
+     */
+    omit?: CartMergeReceiptOmit<ExtArgs> | null
+    /**
+     * Filter, which CartMergeReceipt to fetch.
+     */
+    where: CartMergeReceiptWhereUniqueInput
+  }
+
+  /**
+   * CartMergeReceipt findFirst
+   */
+  export type CartMergeReceiptFindFirstArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the CartMergeReceipt
+     */
+    select?: CartMergeReceiptSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the CartMergeReceipt
+     */
+    omit?: CartMergeReceiptOmit<ExtArgs> | null
+    /**
+     * Filter, which CartMergeReceipt to fetch.
+     */
+    where?: CartMergeReceiptWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of CartMergeReceipts to fetch.
+     */
+    orderBy?: CartMergeReceiptOrderByWithRelationInput | CartMergeReceiptOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for CartMergeReceipts.
+     */
+    cursor?: CartMergeReceiptWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` CartMergeReceipts from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` CartMergeReceipts.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of CartMergeReceipts.
+     */
+    distinct?: CartMergeReceiptScalarFieldEnum | CartMergeReceiptScalarFieldEnum[]
+  }
+
+  /**
+   * CartMergeReceipt findFirstOrThrow
+   */
+  export type CartMergeReceiptFindFirstOrThrowArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the CartMergeReceipt
+     */
+    select?: CartMergeReceiptSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the CartMergeReceipt
+     */
+    omit?: CartMergeReceiptOmit<ExtArgs> | null
+    /**
+     * Filter, which CartMergeReceipt to fetch.
+     */
+    where?: CartMergeReceiptWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of CartMergeReceipts to fetch.
+     */
+    orderBy?: CartMergeReceiptOrderByWithRelationInput | CartMergeReceiptOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for searching for CartMergeReceipts.
+     */
+    cursor?: CartMergeReceiptWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` CartMergeReceipts from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` CartMergeReceipts.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of CartMergeReceipts.
+     */
+    distinct?: CartMergeReceiptScalarFieldEnum | CartMergeReceiptScalarFieldEnum[]
+  }
+
+  /**
+   * CartMergeReceipt findMany
+   */
+  export type CartMergeReceiptFindManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the CartMergeReceipt
+     */
+    select?: CartMergeReceiptSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the CartMergeReceipt
+     */
+    omit?: CartMergeReceiptOmit<ExtArgs> | null
+    /**
+     * Filter, which CartMergeReceipts to fetch.
+     */
+    where?: CartMergeReceiptWhereInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/sorting Sorting Docs}
+     * 
+     * Determine the order of CartMergeReceipts to fetch.
+     */
+    orderBy?: CartMergeReceiptOrderByWithRelationInput | CartMergeReceiptOrderByWithRelationInput[]
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination#cursor-based-pagination Cursor Docs}
+     * 
+     * Sets the position for listing CartMergeReceipts.
+     */
+    cursor?: CartMergeReceiptWhereUniqueInput
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Take `±n` CartMergeReceipts from the position of the cursor.
+     */
+    take?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/pagination Pagination Docs}
+     * 
+     * Skip the first `n` CartMergeReceipts.
+     */
+    skip?: number
+    /**
+     * {@link https://www.prisma.io/docs/concepts/components/prisma-client/distinct Distinct Docs}
+     * 
+     * Filter by unique combinations of CartMergeReceipts.
+     */
+    distinct?: CartMergeReceiptScalarFieldEnum | CartMergeReceiptScalarFieldEnum[]
+  }
+
+  /**
+   * CartMergeReceipt create
+   */
+  export type CartMergeReceiptCreateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the CartMergeReceipt
+     */
+    select?: CartMergeReceiptSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the CartMergeReceipt
+     */
+    omit?: CartMergeReceiptOmit<ExtArgs> | null
+    /**
+     * The data needed to create a CartMergeReceipt.
+     */
+    data: XOR<CartMergeReceiptCreateInput, CartMergeReceiptUncheckedCreateInput>
+  }
+
+  /**
+   * CartMergeReceipt createMany
+   */
+  export type CartMergeReceiptCreateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to create many CartMergeReceipts.
+     */
+    data: CartMergeReceiptCreateManyInput | CartMergeReceiptCreateManyInput[]
+    skipDuplicates?: boolean
+  }
+
+  /**
+   * CartMergeReceipt createManyAndReturn
+   */
+  export type CartMergeReceiptCreateManyAndReturnArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the CartMergeReceipt
+     */
+    select?: CartMergeReceiptSelectCreateManyAndReturn<ExtArgs> | null
+    /**
+     * Omit specific fields from the CartMergeReceipt
+     */
+    omit?: CartMergeReceiptOmit<ExtArgs> | null
+    /**
+     * The data used to create many CartMergeReceipts.
+     */
+    data: CartMergeReceiptCreateManyInput | CartMergeReceiptCreateManyInput[]
+    skipDuplicates?: boolean
+  }
+
+  /**
+   * CartMergeReceipt update
+   */
+  export type CartMergeReceiptUpdateArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the CartMergeReceipt
+     */
+    select?: CartMergeReceiptSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the CartMergeReceipt
+     */
+    omit?: CartMergeReceiptOmit<ExtArgs> | null
+    /**
+     * The data needed to update a CartMergeReceipt.
+     */
+    data: XOR<CartMergeReceiptUpdateInput, CartMergeReceiptUncheckedUpdateInput>
+    /**
+     * Choose, which CartMergeReceipt to update.
+     */
+    where: CartMergeReceiptWhereUniqueInput
+  }
+
+  /**
+   * CartMergeReceipt updateMany
+   */
+  export type CartMergeReceiptUpdateManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * The data used to update CartMergeReceipts.
+     */
+    data: XOR<CartMergeReceiptUpdateManyMutationInput, CartMergeReceiptUncheckedUpdateManyInput>
+    /**
+     * Filter which CartMergeReceipts to update
+     */
+    where?: CartMergeReceiptWhereInput
+    /**
+     * Limit how many CartMergeReceipts to update.
+     */
+    limit?: number
+  }
+
+  /**
+   * CartMergeReceipt updateManyAndReturn
+   */
+  export type CartMergeReceiptUpdateManyAndReturnArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the CartMergeReceipt
+     */
+    select?: CartMergeReceiptSelectUpdateManyAndReturn<ExtArgs> | null
+    /**
+     * Omit specific fields from the CartMergeReceipt
+     */
+    omit?: CartMergeReceiptOmit<ExtArgs> | null
+    /**
+     * The data used to update CartMergeReceipts.
+     */
+    data: XOR<CartMergeReceiptUpdateManyMutationInput, CartMergeReceiptUncheckedUpdateManyInput>
+    /**
+     * Filter which CartMergeReceipts to update
+     */
+    where?: CartMergeReceiptWhereInput
+    /**
+     * Limit how many CartMergeReceipts to update.
+     */
+    limit?: number
+  }
+
+  /**
+   * CartMergeReceipt upsert
+   */
+  export type CartMergeReceiptUpsertArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the CartMergeReceipt
+     */
+    select?: CartMergeReceiptSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the CartMergeReceipt
+     */
+    omit?: CartMergeReceiptOmit<ExtArgs> | null
+    /**
+     * The filter to search for the CartMergeReceipt to update in case it exists.
+     */
+    where: CartMergeReceiptWhereUniqueInput
+    /**
+     * In case the CartMergeReceipt found by the `where` argument doesn't exist, create a new CartMergeReceipt with this data.
+     */
+    create: XOR<CartMergeReceiptCreateInput, CartMergeReceiptUncheckedCreateInput>
+    /**
+     * In case the CartMergeReceipt was found with the provided `where` argument, update it with this data.
+     */
+    update: XOR<CartMergeReceiptUpdateInput, CartMergeReceiptUncheckedUpdateInput>
+  }
+
+  /**
+   * CartMergeReceipt delete
+   */
+  export type CartMergeReceiptDeleteArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the CartMergeReceipt
+     */
+    select?: CartMergeReceiptSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the CartMergeReceipt
+     */
+    omit?: CartMergeReceiptOmit<ExtArgs> | null
+    /**
+     * Filter which CartMergeReceipt to delete.
+     */
+    where: CartMergeReceiptWhereUniqueInput
+  }
+
+  /**
+   * CartMergeReceipt deleteMany
+   */
+  export type CartMergeReceiptDeleteManyArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Filter which CartMergeReceipts to delete
+     */
+    where?: CartMergeReceiptWhereInput
+    /**
+     * Limit how many CartMergeReceipts to delete.
+     */
+    limit?: number
+  }
+
+  /**
+   * CartMergeReceipt without action
+   */
+  export type CartMergeReceiptDefaultArgs<ExtArgs extends $Extensions.InternalArgs = $Extensions.DefaultArgs> = {
+    /**
+     * Select specific fields to fetch from the CartMergeReceipt
+     */
+    select?: CartMergeReceiptSelect<ExtArgs> | null
+    /**
+     * Omit specific fields from the CartMergeReceipt
+     */
+    omit?: CartMergeReceiptOmit<ExtArgs> | null
   }
 
 
@@ -4496,6 +5618,18 @@ export namespace Prisma {
   export type CartCheckoutRemovalScalarFieldEnum = (typeof CartCheckoutRemovalScalarFieldEnum)[keyof typeof CartCheckoutRemovalScalarFieldEnum]
 
 
+  export const CartMergeReceiptScalarFieldEnum: {
+    userId: 'userId',
+    idempotencyKey: 'idempotencyKey',
+    fingerprint: 'fingerprint',
+    rejection: 'rejection',
+    rejectedProductId: 'rejectedProductId',
+    createdAt: 'createdAt'
+  };
+
+  export type CartMergeReceiptScalarFieldEnum = (typeof CartMergeReceiptScalarFieldEnum)[keyof typeof CartMergeReceiptScalarFieldEnum]
+
+
   export const CartItemScalarFieldEnum: {
     id: 'id',
     cartId: 'cartId',
@@ -4579,6 +5713,20 @@ export namespace Prisma {
    * Reference to a field of type 'DateTime[]'
    */
   export type ListDateTimeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'DateTime[]'>
+    
+
+
+  /**
+   * Reference to a field of type 'CartMergeRejection'
+   */
+  export type EnumCartMergeRejectionFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'CartMergeRejection'>
+    
+
+
+  /**
+   * Reference to a field of type 'CartMergeRejection[]'
+   */
+  export type ListEnumCartMergeRejectionFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'CartMergeRejection[]'>
     
 
 
@@ -4724,6 +5872,64 @@ export namespace Prisma {
     cartVersion?: IntWithAggregatesFilter<"CartCheckoutRemoval"> | number
     fingerprint?: StringWithAggregatesFilter<"CartCheckoutRemoval"> | string
     createdAt?: DateTimeWithAggregatesFilter<"CartCheckoutRemoval"> | Date | string
+  }
+
+  export type CartMergeReceiptWhereInput = {
+    AND?: CartMergeReceiptWhereInput | CartMergeReceiptWhereInput[]
+    OR?: CartMergeReceiptWhereInput[]
+    NOT?: CartMergeReceiptWhereInput | CartMergeReceiptWhereInput[]
+    userId?: StringFilter<"CartMergeReceipt"> | string
+    idempotencyKey?: StringFilter<"CartMergeReceipt"> | string
+    fingerprint?: StringFilter<"CartMergeReceipt"> | string
+    rejection?: EnumCartMergeRejectionNullableFilter<"CartMergeReceipt"> | $Enums.CartMergeRejection | null
+    rejectedProductId?: StringNullableFilter<"CartMergeReceipt"> | string | null
+    createdAt?: DateTimeFilter<"CartMergeReceipt"> | Date | string
+  }
+
+  export type CartMergeReceiptOrderByWithRelationInput = {
+    userId?: SortOrder
+    idempotencyKey?: SortOrder
+    fingerprint?: SortOrder
+    rejection?: SortOrderInput | SortOrder
+    rejectedProductId?: SortOrderInput | SortOrder
+    createdAt?: SortOrder
+  }
+
+  export type CartMergeReceiptWhereUniqueInput = Prisma.AtLeast<{
+    userId_idempotencyKey?: CartMergeReceiptUserIdIdempotencyKeyCompoundUniqueInput
+    AND?: CartMergeReceiptWhereInput | CartMergeReceiptWhereInput[]
+    OR?: CartMergeReceiptWhereInput[]
+    NOT?: CartMergeReceiptWhereInput | CartMergeReceiptWhereInput[]
+    userId?: StringFilter<"CartMergeReceipt"> | string
+    idempotencyKey?: StringFilter<"CartMergeReceipt"> | string
+    fingerprint?: StringFilter<"CartMergeReceipt"> | string
+    rejection?: EnumCartMergeRejectionNullableFilter<"CartMergeReceipt"> | $Enums.CartMergeRejection | null
+    rejectedProductId?: StringNullableFilter<"CartMergeReceipt"> | string | null
+    createdAt?: DateTimeFilter<"CartMergeReceipt"> | Date | string
+  }, "userId_idempotencyKey">
+
+  export type CartMergeReceiptOrderByWithAggregationInput = {
+    userId?: SortOrder
+    idempotencyKey?: SortOrder
+    fingerprint?: SortOrder
+    rejection?: SortOrderInput | SortOrder
+    rejectedProductId?: SortOrderInput | SortOrder
+    createdAt?: SortOrder
+    _count?: CartMergeReceiptCountOrderByAggregateInput
+    _max?: CartMergeReceiptMaxOrderByAggregateInput
+    _min?: CartMergeReceiptMinOrderByAggregateInput
+  }
+
+  export type CartMergeReceiptScalarWhereWithAggregatesInput = {
+    AND?: CartMergeReceiptScalarWhereWithAggregatesInput | CartMergeReceiptScalarWhereWithAggregatesInput[]
+    OR?: CartMergeReceiptScalarWhereWithAggregatesInput[]
+    NOT?: CartMergeReceiptScalarWhereWithAggregatesInput | CartMergeReceiptScalarWhereWithAggregatesInput[]
+    userId?: StringWithAggregatesFilter<"CartMergeReceipt"> | string
+    idempotencyKey?: StringWithAggregatesFilter<"CartMergeReceipt"> | string
+    fingerprint?: StringWithAggregatesFilter<"CartMergeReceipt"> | string
+    rejection?: EnumCartMergeRejectionNullableWithAggregatesFilter<"CartMergeReceipt"> | $Enums.CartMergeRejection | null
+    rejectedProductId?: StringNullableWithAggregatesFilter<"CartMergeReceipt"> | string | null
+    createdAt?: DateTimeWithAggregatesFilter<"CartMergeReceipt"> | Date | string
   }
 
   export type CartItemWhereInput = {
@@ -4913,6 +6119,69 @@ export namespace Prisma {
     cartId?: StringFieldUpdateOperationsInput | string
     cartVersion?: IntFieldUpdateOperationsInput | number
     fingerprint?: StringFieldUpdateOperationsInput | string
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+  }
+
+  export type CartMergeReceiptCreateInput = {
+    userId: string
+    idempotencyKey: string
+    fingerprint: string
+    rejection?: $Enums.CartMergeRejection | null
+    rejectedProductId?: string | null
+    createdAt?: Date | string
+  }
+
+  export type CartMergeReceiptUncheckedCreateInput = {
+    userId: string
+    idempotencyKey: string
+    fingerprint: string
+    rejection?: $Enums.CartMergeRejection | null
+    rejectedProductId?: string | null
+    createdAt?: Date | string
+  }
+
+  export type CartMergeReceiptUpdateInput = {
+    userId?: StringFieldUpdateOperationsInput | string
+    idempotencyKey?: StringFieldUpdateOperationsInput | string
+    fingerprint?: StringFieldUpdateOperationsInput | string
+    rejection?: NullableEnumCartMergeRejectionFieldUpdateOperationsInput | $Enums.CartMergeRejection | null
+    rejectedProductId?: NullableStringFieldUpdateOperationsInput | string | null
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+  }
+
+  export type CartMergeReceiptUncheckedUpdateInput = {
+    userId?: StringFieldUpdateOperationsInput | string
+    idempotencyKey?: StringFieldUpdateOperationsInput | string
+    fingerprint?: StringFieldUpdateOperationsInput | string
+    rejection?: NullableEnumCartMergeRejectionFieldUpdateOperationsInput | $Enums.CartMergeRejection | null
+    rejectedProductId?: NullableStringFieldUpdateOperationsInput | string | null
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+  }
+
+  export type CartMergeReceiptCreateManyInput = {
+    userId: string
+    idempotencyKey: string
+    fingerprint: string
+    rejection?: $Enums.CartMergeRejection | null
+    rejectedProductId?: string | null
+    createdAt?: Date | string
+  }
+
+  export type CartMergeReceiptUpdateManyMutationInput = {
+    userId?: StringFieldUpdateOperationsInput | string
+    idempotencyKey?: StringFieldUpdateOperationsInput | string
+    fingerprint?: StringFieldUpdateOperationsInput | string
+    rejection?: NullableEnumCartMergeRejectionFieldUpdateOperationsInput | $Enums.CartMergeRejection | null
+    rejectedProductId?: NullableStringFieldUpdateOperationsInput | string | null
+    createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
+  }
+
+  export type CartMergeReceiptUncheckedUpdateManyInput = {
+    userId?: StringFieldUpdateOperationsInput | string
+    idempotencyKey?: StringFieldUpdateOperationsInput | string
+    fingerprint?: StringFieldUpdateOperationsInput | string
+    rejection?: NullableEnumCartMergeRejectionFieldUpdateOperationsInput | $Enums.CartMergeRejection | null
+    rejectedProductId?: NullableStringFieldUpdateOperationsInput | string | null
     createdAt?: DateTimeFieldUpdateOperationsInput | Date | string
   }
 
@@ -5175,15 +6444,11 @@ export namespace Prisma {
     cartVersion?: SortOrder
   }
 
-  export type DecimalFilter<$PrismaModel = never> = {
-    equals?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    in?: Decimal[] | DecimalJsLike[] | number[] | string[] | ListDecimalFieldRefInput<$PrismaModel>
-    notIn?: Decimal[] | DecimalJsLike[] | number[] | string[] | ListDecimalFieldRefInput<$PrismaModel>
-    lt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    lte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    gt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    gte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    not?: NestedDecimalFilter<$PrismaModel> | Decimal | DecimalJsLike | number | string
+  export type EnumCartMergeRejectionNullableFilter<$PrismaModel = never> = {
+    equals?: $Enums.CartMergeRejection | EnumCartMergeRejectionFieldRefInput<$PrismaModel> | null
+    in?: $Enums.CartMergeRejection[] | ListEnumCartMergeRejectionFieldRefInput<$PrismaModel> | null
+    notIn?: $Enums.CartMergeRejection[] | ListEnumCartMergeRejectionFieldRefInput<$PrismaModel> | null
+    not?: NestedEnumCartMergeRejectionNullableFilter<$PrismaModel> | $Enums.CartMergeRejection | null
   }
 
   export type StringNullableFilter<$PrismaModel = never> = {
@@ -5204,6 +6469,77 @@ export namespace Prisma {
   export type SortOrderInput = {
     sort: SortOrder
     nulls?: NullsOrder
+  }
+
+  export type CartMergeReceiptUserIdIdempotencyKeyCompoundUniqueInput = {
+    userId: string
+    idempotencyKey: string
+  }
+
+  export type CartMergeReceiptCountOrderByAggregateInput = {
+    userId?: SortOrder
+    idempotencyKey?: SortOrder
+    fingerprint?: SortOrder
+    rejection?: SortOrder
+    rejectedProductId?: SortOrder
+    createdAt?: SortOrder
+  }
+
+  export type CartMergeReceiptMaxOrderByAggregateInput = {
+    userId?: SortOrder
+    idempotencyKey?: SortOrder
+    fingerprint?: SortOrder
+    rejection?: SortOrder
+    rejectedProductId?: SortOrder
+    createdAt?: SortOrder
+  }
+
+  export type CartMergeReceiptMinOrderByAggregateInput = {
+    userId?: SortOrder
+    idempotencyKey?: SortOrder
+    fingerprint?: SortOrder
+    rejection?: SortOrder
+    rejectedProductId?: SortOrder
+    createdAt?: SortOrder
+  }
+
+  export type EnumCartMergeRejectionNullableWithAggregatesFilter<$PrismaModel = never> = {
+    equals?: $Enums.CartMergeRejection | EnumCartMergeRejectionFieldRefInput<$PrismaModel> | null
+    in?: $Enums.CartMergeRejection[] | ListEnumCartMergeRejectionFieldRefInput<$PrismaModel> | null
+    notIn?: $Enums.CartMergeRejection[] | ListEnumCartMergeRejectionFieldRefInput<$PrismaModel> | null
+    not?: NestedEnumCartMergeRejectionNullableWithAggregatesFilter<$PrismaModel> | $Enums.CartMergeRejection | null
+    _count?: NestedIntNullableFilter<$PrismaModel>
+    _min?: NestedEnumCartMergeRejectionNullableFilter<$PrismaModel>
+    _max?: NestedEnumCartMergeRejectionNullableFilter<$PrismaModel>
+  }
+
+  export type StringNullableWithAggregatesFilter<$PrismaModel = never> = {
+    equals?: string | StringFieldRefInput<$PrismaModel> | null
+    in?: string[] | ListStringFieldRefInput<$PrismaModel> | null
+    notIn?: string[] | ListStringFieldRefInput<$PrismaModel> | null
+    lt?: string | StringFieldRefInput<$PrismaModel>
+    lte?: string | StringFieldRefInput<$PrismaModel>
+    gt?: string | StringFieldRefInput<$PrismaModel>
+    gte?: string | StringFieldRefInput<$PrismaModel>
+    contains?: string | StringFieldRefInput<$PrismaModel>
+    startsWith?: string | StringFieldRefInput<$PrismaModel>
+    endsWith?: string | StringFieldRefInput<$PrismaModel>
+    mode?: QueryMode
+    not?: NestedStringNullableWithAggregatesFilter<$PrismaModel> | string | null
+    _count?: NestedIntNullableFilter<$PrismaModel>
+    _min?: NestedStringNullableFilter<$PrismaModel>
+    _max?: NestedStringNullableFilter<$PrismaModel>
+  }
+
+  export type DecimalFilter<$PrismaModel = never> = {
+    equals?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    in?: Decimal[] | DecimalJsLike[] | number[] | string[] | ListDecimalFieldRefInput<$PrismaModel>
+    notIn?: Decimal[] | DecimalJsLike[] | number[] | string[] | ListDecimalFieldRefInput<$PrismaModel>
+    lt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    lte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    gt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    gte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    not?: NestedDecimalFilter<$PrismaModel> | Decimal | DecimalJsLike | number | string
   }
 
   export type CartItemCartIdProductIdCompoundUniqueInput = {
@@ -5271,24 +6607,6 @@ export namespace Prisma {
     _sum?: NestedDecimalFilter<$PrismaModel>
     _min?: NestedDecimalFilter<$PrismaModel>
     _max?: NestedDecimalFilter<$PrismaModel>
-  }
-
-  export type StringNullableWithAggregatesFilter<$PrismaModel = never> = {
-    equals?: string | StringFieldRefInput<$PrismaModel> | null
-    in?: string[] | ListStringFieldRefInput<$PrismaModel> | null
-    notIn?: string[] | ListStringFieldRefInput<$PrismaModel> | null
-    lt?: string | StringFieldRefInput<$PrismaModel>
-    lte?: string | StringFieldRefInput<$PrismaModel>
-    gt?: string | StringFieldRefInput<$PrismaModel>
-    gte?: string | StringFieldRefInput<$PrismaModel>
-    contains?: string | StringFieldRefInput<$PrismaModel>
-    startsWith?: string | StringFieldRefInput<$PrismaModel>
-    endsWith?: string | StringFieldRefInput<$PrismaModel>
-    mode?: QueryMode
-    not?: NestedStringNullableWithAggregatesFilter<$PrismaModel> | string | null
-    _count?: NestedIntNullableFilter<$PrismaModel>
-    _min?: NestedStringNullableFilter<$PrismaModel>
-    _max?: NestedStringNullableFilter<$PrismaModel>
   }
 
   export type CartItemCreateNestedManyWithoutCartInput = {
@@ -5405,6 +6723,14 @@ export namespace Prisma {
     update?: XOR<XOR<CartUpdateToOneWithWhereWithoutCheckoutRemovalsInput, CartUpdateWithoutCheckoutRemovalsInput>, CartUncheckedUpdateWithoutCheckoutRemovalsInput>
   }
 
+  export type NullableEnumCartMergeRejectionFieldUpdateOperationsInput = {
+    set?: $Enums.CartMergeRejection | null
+  }
+
+  export type NullableStringFieldUpdateOperationsInput = {
+    set?: string | null
+  }
+
   export type CartCreateNestedOneWithoutItemsInput = {
     create?: XOR<CartCreateWithoutItemsInput, CartUncheckedCreateWithoutItemsInput>
     connectOrCreate?: CartCreateOrConnectWithoutItemsInput
@@ -5417,10 +6743,6 @@ export namespace Prisma {
     decrement?: Decimal | DecimalJsLike | number | string
     multiply?: Decimal | DecimalJsLike | number | string
     divide?: Decimal | DecimalJsLike | number | string
-  }
-
-  export type NullableStringFieldUpdateOperationsInput = {
-    set?: string | null
   }
 
   export type CartUpdateOneRequiredWithoutItemsNestedInput = {
@@ -5525,15 +6847,11 @@ export namespace Prisma {
     _max?: NestedDateTimeFilter<$PrismaModel>
   }
 
-  export type NestedDecimalFilter<$PrismaModel = never> = {
-    equals?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    in?: Decimal[] | DecimalJsLike[] | number[] | string[] | ListDecimalFieldRefInput<$PrismaModel>
-    notIn?: Decimal[] | DecimalJsLike[] | number[] | string[] | ListDecimalFieldRefInput<$PrismaModel>
-    lt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    lte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    gt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    gte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    not?: NestedDecimalFilter<$PrismaModel> | Decimal | DecimalJsLike | number | string
+  export type NestedEnumCartMergeRejectionNullableFilter<$PrismaModel = never> = {
+    equals?: $Enums.CartMergeRejection | EnumCartMergeRejectionFieldRefInput<$PrismaModel> | null
+    in?: $Enums.CartMergeRejection[] | ListEnumCartMergeRejectionFieldRefInput<$PrismaModel> | null
+    notIn?: $Enums.CartMergeRejection[] | ListEnumCartMergeRejectionFieldRefInput<$PrismaModel> | null
+    not?: NestedEnumCartMergeRejectionNullableFilter<$PrismaModel> | $Enums.CartMergeRejection | null
   }
 
   export type NestedStringNullableFilter<$PrismaModel = never> = {
@@ -5550,20 +6868,25 @@ export namespace Prisma {
     not?: NestedStringNullableFilter<$PrismaModel> | string | null
   }
 
-  export type NestedDecimalWithAggregatesFilter<$PrismaModel = never> = {
-    equals?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    in?: Decimal[] | DecimalJsLike[] | number[] | string[] | ListDecimalFieldRefInput<$PrismaModel>
-    notIn?: Decimal[] | DecimalJsLike[] | number[] | string[] | ListDecimalFieldRefInput<$PrismaModel>
-    lt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    lte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    gt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    gte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
-    not?: NestedDecimalWithAggregatesFilter<$PrismaModel> | Decimal | DecimalJsLike | number | string
-    _count?: NestedIntFilter<$PrismaModel>
-    _avg?: NestedDecimalFilter<$PrismaModel>
-    _sum?: NestedDecimalFilter<$PrismaModel>
-    _min?: NestedDecimalFilter<$PrismaModel>
-    _max?: NestedDecimalFilter<$PrismaModel>
+  export type NestedEnumCartMergeRejectionNullableWithAggregatesFilter<$PrismaModel = never> = {
+    equals?: $Enums.CartMergeRejection | EnumCartMergeRejectionFieldRefInput<$PrismaModel> | null
+    in?: $Enums.CartMergeRejection[] | ListEnumCartMergeRejectionFieldRefInput<$PrismaModel> | null
+    notIn?: $Enums.CartMergeRejection[] | ListEnumCartMergeRejectionFieldRefInput<$PrismaModel> | null
+    not?: NestedEnumCartMergeRejectionNullableWithAggregatesFilter<$PrismaModel> | $Enums.CartMergeRejection | null
+    _count?: NestedIntNullableFilter<$PrismaModel>
+    _min?: NestedEnumCartMergeRejectionNullableFilter<$PrismaModel>
+    _max?: NestedEnumCartMergeRejectionNullableFilter<$PrismaModel>
+  }
+
+  export type NestedIntNullableFilter<$PrismaModel = never> = {
+    equals?: number | IntFieldRefInput<$PrismaModel> | null
+    in?: number[] | ListIntFieldRefInput<$PrismaModel> | null
+    notIn?: number[] | ListIntFieldRefInput<$PrismaModel> | null
+    lt?: number | IntFieldRefInput<$PrismaModel>
+    lte?: number | IntFieldRefInput<$PrismaModel>
+    gt?: number | IntFieldRefInput<$PrismaModel>
+    gte?: number | IntFieldRefInput<$PrismaModel>
+    not?: NestedIntNullableFilter<$PrismaModel> | number | null
   }
 
   export type NestedStringNullableWithAggregatesFilter<$PrismaModel = never> = {
@@ -5583,15 +6906,31 @@ export namespace Prisma {
     _max?: NestedStringNullableFilter<$PrismaModel>
   }
 
-  export type NestedIntNullableFilter<$PrismaModel = never> = {
-    equals?: number | IntFieldRefInput<$PrismaModel> | null
-    in?: number[] | ListIntFieldRefInput<$PrismaModel> | null
-    notIn?: number[] | ListIntFieldRefInput<$PrismaModel> | null
-    lt?: number | IntFieldRefInput<$PrismaModel>
-    lte?: number | IntFieldRefInput<$PrismaModel>
-    gt?: number | IntFieldRefInput<$PrismaModel>
-    gte?: number | IntFieldRefInput<$PrismaModel>
-    not?: NestedIntNullableFilter<$PrismaModel> | number | null
+  export type NestedDecimalFilter<$PrismaModel = never> = {
+    equals?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    in?: Decimal[] | DecimalJsLike[] | number[] | string[] | ListDecimalFieldRefInput<$PrismaModel>
+    notIn?: Decimal[] | DecimalJsLike[] | number[] | string[] | ListDecimalFieldRefInput<$PrismaModel>
+    lt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    lte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    gt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    gte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    not?: NestedDecimalFilter<$PrismaModel> | Decimal | DecimalJsLike | number | string
+  }
+
+  export type NestedDecimalWithAggregatesFilter<$PrismaModel = never> = {
+    equals?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    in?: Decimal[] | DecimalJsLike[] | number[] | string[] | ListDecimalFieldRefInput<$PrismaModel>
+    notIn?: Decimal[] | DecimalJsLike[] | number[] | string[] | ListDecimalFieldRefInput<$PrismaModel>
+    lt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    lte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    gt?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    gte?: Decimal | DecimalJsLike | number | string | DecimalFieldRefInput<$PrismaModel>
+    not?: NestedDecimalWithAggregatesFilter<$PrismaModel> | Decimal | DecimalJsLike | number | string
+    _count?: NestedIntFilter<$PrismaModel>
+    _avg?: NestedDecimalFilter<$PrismaModel>
+    _sum?: NestedDecimalFilter<$PrismaModel>
+    _min?: NestedDecimalFilter<$PrismaModel>
+    _max?: NestedDecimalFilter<$PrismaModel>
   }
 
   export type CartItemCreateWithoutCartInput = {

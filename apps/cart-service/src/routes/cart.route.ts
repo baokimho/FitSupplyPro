@@ -6,12 +6,14 @@ import {
   deleteCartItem,
   getCart,
   getInternalCart,
+  mergeCart,
   removeInternalCartItems,
   updateCartItem,
 } from "../controllers/cart.controller.js";
 import {
   addCartItemSchema,
   cartItemParamsSchema,
+  mergeCartSchema,
   removeCartItemsSchema,
   updateCartItemSchema,
 } from "../validations/cart.schema.js";
@@ -26,6 +28,7 @@ router.delete(
   wrapAsync(removeInternalCartItems),
 );
 router.post("/items", validateRequest("body", addCartItemSchema), wrapAsync(addCartItem));
+router.post("/merge", validateRequest("body", mergeCartSchema), wrapAsync(mergeCart));
 router.patch(
   "/items/:id",
   validateRequest("params", cartItemParamsSchema),

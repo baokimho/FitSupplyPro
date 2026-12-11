@@ -21,7 +21,7 @@ function Image({ images, name }: { images: string[]; name: string }) {
   return <img src={productImage(images)} alt={name} loading="lazy" onError={(event) => { if (!event.currentTarget.src.endsWith("/images/dumbbells.svg")) event.currentTarget.src = "/images/dumbbells.svg"; }} />;
 }
 
-export function Shop({ client, location, add, busy }: { client: ApiClient; location: string; add: (id: string) => void; busy: boolean }) {
+export function Shop({ client, location, add, busy }: { client: ApiClient; location: string; add: (product: Product) => void; busy: boolean }) {
   const url = new URL(location, "http://store.local");
   const home = url.pathname === "/";
   const search = url.searchParams.get("search") ?? "";
@@ -100,13 +100,13 @@ export function Shop({ client, location, add, busy }: { client: ApiClient; locat
       </div>}
       {!home && taxonomies.error && <p className="muted">Categories and brands could not load. <button className="text-link" onClick={taxonomies.reload}>Try again</button></p>}
       <ResourceState {...catalog} retry={catalog.reload} />
-      {catalog.data && <><div className="product-grid" aria-live="polite">{catalog.data.data.map((product) => <article className="product-card" key={product.id}><Link className="product-image-button" href={`/products/${encodeURIComponent(product.id)}`} aria-label={`View ${product.name}`}><Image images={product.images} name={product.name} /><span className="quick-view">Explore equipment</span></Link><div className="product-content"><p className="product-category">{product.category?.name ?? "Equipment"}</p><h3><Link href={`/products/${encodeURIComponent(product.id)}`}>{product.name}</Link></h3><p className="product-detail">{product.brand?.name}</p><div className="product-bottom"><div className="price"><strong>{formatMoney(product.price)}</strong></div><button className="add-button" disabled={busy} onClick={() => add(product.id)} aria-label={`Add ${product.name} to bag`}><Icon name="plus" size={19} /><span>Add to bag</span></button></div></div></article>)}</div>{catalog.data.data.length === 0 && <Empty title="No gear found this time."><p>Try another search or explore all our essentials.</p><Link href="/shop" className="button primary">Show all gear</Link></Empty>}<nav className="pagination" aria-label="Product pages"><button className="button secondary" disabled={page <= 1} onClick={() => filter({ page: String(page - 1) })}>Previous</button><span>Page {page} of {Math.max(1, catalog.data.pagination.totalPages)}</span><button className="button secondary" disabled={page >= catalog.data.pagination.totalPages} onClick={() => filter({ page: String(page + 1) })}>Next</button></nav></>}
+      {catalog.data && <><div className="product-grid" aria-live="polite">{catalog.data.data.map((product) => <article className="product-card" key={product.id}><Link className="product-image-button" href={`/products/${encodeURIComponent(product.id)}`} aria-label={`View ${product.name}`}><Image images={product.images} name={product.name} /><span className="quick-view">Explore equipment</span></Link><div className="product-content"><p className="product-category">{product.category?.name ?? "Equipment"}</p><h3><Link href={`/products/${encodeURIComponent(product.id)}`}>{product.name}</Link></h3><p className="product-detail">{product.brand?.name}</p><div className="product-bottom"><div className="price"><strong>{formatMoney(product.price)}</strong></div><button className="add-button" disabled={busy} onClick={() => add(product)} aria-label={`Add ${product.name} to bag`}><Icon name="plus" size={19} /><span>Add to bag</span></button></div></div></article>)}</div>{catalog.data.data.length === 0 && <Empty title="No gear found this time."><p>Try another search or explore all our essentials.</p><Link href="/shop" className="button primary">Show all gear</Link></Empty>}<nav className="pagination" aria-label="Product pages"><button className="button secondary" disabled={page <= 1} onClick={() => filter({ page: String(page - 1) })}>Previous</button><span>Page {page} of {Math.max(1, catalog.data.pagination.totalPages)}</span><button className="button secondary" disabled={page >= catalog.data.pagination.totalPages} onClick={() => filter({ page: String(page + 1) })}>Next</button></nav></>}
     </section>
     {home && <section className="container story-section" id="our-story" aria-labelledby="story-title"><div className="story-visual"><img src="/images/hero-gym.jpg" alt="A training space filled with everyday strength equipment" loading="lazy" width="700" height="450" /><span className="story-stamp"><Icon name="dumbbell" size={32} /> Fewer excuses.<br />More possibilities.</span></div><div className="story-copy"><p className="eyebrow">WHY WE SHOW UP</p><h2 id="story-title">Big goals.<br />Everyday beginnings.</h2><p>You don’t need a perfect routine. You need a place to start, the will to keep going, and gear that fits your life.</p><p>Simple, purposeful training essentials. For your first rep, your next stretch, and everything you’re working toward.</p><Link className="button primary" href="/shop">Find your everyday essentials</Link></div></section>}
   </>;
 }
 
-export function ProductDetail({ client, id, add, busy }: { client: ApiClient; id: string; add: (id: string) => void; busy: boolean }) {
+export function ProductDetail({ client, id, add, busy }: { client: ApiClient; id: string; add: (product: Product) => void; busy: boolean }) {
   const resource = useResource(async () => dataOf(await client.request<{ data: Product }>(`/catalog/storefront/products/${encodeURIComponent(id)}`, { auth: false })), [client, id]);
   const product = resource.data;
   const variants = product?.variants ?? [];
@@ -156,7 +156,7 @@ export function ProductDetail({ client, id, add, busy }: { client: ApiClient; id
         </div>}
         <div className="purchase-bar">
           <p className="detail-price">{formatMoney(product.price)}</p>
-          <button className="button primary" disabled={busy} onClick={() => add(product.id)}><Icon name="bag" size={20} />{busy ? "Adding…" : "Add to bag"}</button>
+          <button className="button primary" disabled={busy} onClick={() => add(product)}><Icon name="bag" size={20} />{busy ? "Adding…" : "Add to bag"}</button>
         </div>
         <p className="product-description">{product.description}</p>
         <p className="muted">Availability and the final total are checked when you place your order.</p>

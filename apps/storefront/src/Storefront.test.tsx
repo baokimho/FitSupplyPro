@@ -4,6 +4,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import App from "./App";
 import { ApiClient } from "./api";
+import { readGuestCart } from "./guestCart";
 import { backend, customer, json, sampleProducts } from "./test-backend";
 
 beforeEach(() => { window.sessionStorage.clear(); window.history.replaceState({}, "", "/"); vi.spyOn(window, "scrollTo").mockImplementation(() => undefined); });
@@ -30,14 +31,17 @@ describe("live storefront journeys", () => {
     expect(screen.getByText("$39.50")).toBeTruthy();
     await user.click(screen.getByRole("button", { name: "Add to bag" }));
     if (session === "guest") {
-      expect(window.sessionStorage.getItem("fitsupply.pendingProduct")).toBe("product-2");
+      expect(readGuestCart()?.items.map((item) => item.productId)).toEqual(["product-2"]);
+      expect(server.state.cart.items).toEqual([]);
+      await user.click(screen.getByRole("link", { name: "Sign in" }));
       await user.type(await screen.findByLabelText("Email address"), customer.email);
       await user.type(screen.getByLabelText("Password"), "a-strong-password");
       await user.click(screen.getByRole("button", { name: "Sign in" }));
       await screen.findByRole("heading", { name: "Your bag." });
     }
     await waitFor(() => expect(server.state.cart.items.map((item) => item.productId)).toEqual(["product-2"]));
-    expect(server.calls.filter((call) => call.method === "POST" && call.path === "/cart/items")).toHaveLength(1);
+    const endpoint = session === "guest" ? "/cart/merge" : "/cart/items";
+    expect(server.calls.filter((call) => call.method === "POST" && call.path === endpoint)).toHaveLength(1);
   });
 
   it("renders established homepage sections and actual catalog prices without a session", async () => {
@@ -78,19 +82,124 @@ describe("live storefront journeys", () => {
     expect(await screen.findAllByRole("article")).toHaveLength(4);
   });
 
-  it("preserves a guest's chosen equipment through sign-in then reads the server bag", async () => {
-    const server = backend(); const user = userEvent.setup(); render(<App client={new ApiClient(server.fetcher)} />);
-    await user.click(await screen.findByRole("link", { name: "View Hex Dumbbell Pair" }));
-    expect(await screen.findByRole("heading", { name: "Hex Dumbbell Pair" })).toBeTruthy();
-    await user.click(screen.getByRole("button", { name: "Add to bag" }));
+  it("edits a guest bag across reload and merges both items with the account before checkout", async () => {
+    const server = backend(); const user = userEvent.setup();
+    const existing = sampleProducts[0];
+    server.state.cart.items.push({ id: "item-product-1", productId: existing.id, name: existing.name, quantity: 2, unitPrice: existing.price, subtotal: 139.9, image: null });
+    const app = render(<App client={new ApiClient(server.fetcher)} />);
+    await user.click(await screen.findByRole("button", { name: "Add Hex Dumbbell Pair to bag" }));
+    await user.click(screen.getByRole("button", { name: "Add Everyday Training Mat to bag" }));
+    await user.click(screen.getByRole("button", { name: "Add Resistance Band Set to bag" }));
+    await user.click(screen.getByRole("link", { name: "Open bag, 3 items" }));
+    await user.click(await screen.findByRole("button", { name: "Increase Hex Dumbbell Pair quantity" }));
+    await user.click(screen.getByRole("button", { name: "Remove Resistance Band Set" }));
+    app.unmount();
+    render(<App client={new ApiClient(server.fetcher)} />);
+    expect((await screen.findByLabelText("Hex Dumbbell Pair quantity")).textContent).toBe("2");
+    expect(screen.getByLabelText("Everyday Training Mat quantity").textContent).toBe("1");
+    expect(screen.queryByLabelText("Resistance Band Set quantity")).toBeNull();
+    expect(server.calls.some((call) => call.path.startsWith("/cart"))).toBe(false);
+    await user.click(screen.getByRole("link", { name: /Continue to checkout/ }));
     await user.type(screen.getByLabelText("Email address"), customer.email);
     await user.type(screen.getByLabelText("Password"), "a-strong-password");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
-    expect(await screen.findByRole("heading", { name: "Your bag." })).toBeTruthy();
-    expect(await screen.findByRole("heading", { name: "Hex Dumbbell Pair" })).toBeTruthy();
-    expect(server.calls.filter((call) => call.method === "POST" && call.path === "/cart/items")).toHaveLength(1);
-    expect(window.sessionStorage.getItem("fitsupply.pendingProduct")).toBeNull();
-    expect(screen.getByRole("link", { name: "Open bag, 1 items" })).toBeTruthy();
+    expect((await screen.findByRole("checkbox", { name: /Hex Dumbbell Pair/ })).closest("label")?.textContent).toContain("Quantity 4");
+    expect(screen.getByRole("checkbox", { name: /Everyday Training Mat/ }).closest("label")?.textContent).toContain("Quantity 1");
+    expect(readGuestCart()).toEqual({ items: [], pending: undefined });
+  });
+
+  it("retains a committed merge across response loss and reload, then retries the same request", async () => {
+    const server = backend();
+    let received = false;
+    const fetcher: typeof fetch = async (input, options) => {
+      const response = await server.fetcher(input, options);
+      if (String(input) === "/api/cart/merge" && !received) {
+        received = true;
+        expect(readGuestCart()?.pending?.userId).toBe(customer.id);
+        expect(readGuestCart()?.pending?.key).toBe(new Headers(options?.headers).get("Idempotency-Key"));
+        throw new TypeError("Response lost after commit");
+      }
+      return response;
+    };
+    const user = userEvent.setup();
+    const app = render(<App client={new ApiClient(fetcher)} />);
+    await user.click(await screen.findByRole("button", { name: "Add Hex Dumbbell Pair to bag" }));
+    await user.click(screen.getByRole("link", { name: "Open bag, 1 items" }));
+    await user.click(screen.getByRole("link", { name: /Continue to checkout/ }));
+    await user.type(screen.getByLabelText("Email address"), customer.email);
+    await user.type(screen.getByLabelText("Password"), "a-strong-password");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    await screen.findByText(/Retry the saved bag merge to confirm/);
+    expect(screen.queryByRole("button", { name: "Place order" })).toBeNull();
+    expect(readGuestCart()?.items).toHaveLength(1);
+    app.unmount();
+    render(<App client={new ApiClient(fetcher)} />);
+    await user.click(await screen.findByRole("button", { name: "Retry saved bag merge" }));
+    expect((await screen.findByRole("checkbox", { name: /Hex Dumbbell Pair/ })).closest("label")?.textContent).toContain("Quantity 1");
+    const merges = server.calls.filter((call) => call.path === "/cart/merge");
+    expect(merges).toHaveLength(2);
+    expect(merges[0].key).toBeTruthy();
+    expect(merges[0].key).toBe(merges[1].key);
+    expect(merges[0].body).toEqual(merges[1].body);
+    expect(server.state.cart.items[0].quantity).toBe(1);
+    expect(readGuestCart()?.items).toEqual([]);
+  });
+
+  it("unlocks a rejected saved merge, then checks out the corrected bag with a fresh key", async () => {
+    const server = backend();
+    const attempts: { key: string | null; body: unknown }[] = [];
+    const fetcher: typeof fetch = async (input, options) => {
+      if (String(input) !== "/api/cart/merge") return server.fetcher(input, options);
+      const key = new Headers(options?.headers).get("Idempotency-Key");
+      attempts.push({ key, body: JSON.parse(String(options?.body)) });
+      if (attempts.length === 1) throw new TypeError("Connection lost before dispatch");
+      if (attempts.length === 2) return json({ error: { code: "BAD_REQUEST", message: "Product is not published" } }, 400);
+      if (attempts.length === 3) return json({ error: {
+        code: "CART_MERGE_REJECTED", message: "Product is not published",
+        details: { idempotencyKey: key, productId: "product-2" },
+      } }, 400);
+      return server.fetcher(input, options);
+    };
+    const user = userEvent.setup();
+    const app = render(<App client={new ApiClient(fetcher)} />);
+    await user.click(await screen.findByRole("button", { name: "Add Hex Dumbbell Pair to bag" }));
+    await user.click(screen.getByRole("button", { name: "Add Everyday Training Mat to bag" }));
+    await user.click(screen.getByRole("link", { name: "Open bag, 2 items" }));
+    await user.click(screen.getByRole("link", { name: /Continue to checkout/ }));
+    await user.type(screen.getByLabelText("Email address"), customer.email);
+    await user.type(screen.getByLabelText("Password"), "a-strong-password");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    await screen.findByText(/Retry the saved bag merge to confirm/);
+    app.unmount();
+    render(<App client={new ApiClient(fetcher)} />);
+    await user.click(await screen.findByRole("button", { name: "Retry saved bag merge" }));
+    await screen.findByText(/Product is not published.*Retry the saved bag merge/);
+    expect((screen.getByRole("button", { name: "Remove Everyday Training Mat" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(readGuestCart()?.pending?.key).toBe(attempts[0].key);
+
+    await user.click(screen.getByRole("button", { name: "Retry saved bag merge" }));
+    await screen.findByText(/Product is not published \(Everyday Training Mat\)/);
+    expect(readGuestCart()?.pending).toBeUndefined();
+    expect(readGuestCart()?.items.map((item) => item.productId)).toEqual(["product-1", "product-2"]);
+    expect(server.state.cart.items).toEqual([]);
+    await user.click(screen.getByRole("button", { name: "Remove Everyday Training Mat" }));
+    await user.click(screen.getByRole("button", { name: "Merge guest bag" }));
+    await screen.findByRole("checkbox", { name: /Hex Dumbbell Pair/ });
+    expect(screen.queryByRole("checkbox", { name: /Everyday Training Mat/ })).toBeNull();
+    expect(attempts.slice(0, 3)).toEqual([attempts[0], attempts[0], attempts[0]]);
+    expect(attempts[0].key).toBeTruthy();
+    expect(attempts[3].key).toBeTruthy();
+    expect(attempts[3].key).not.toBe(attempts[0].key);
+    expect(attempts[3].body).toEqual({ items: [{ productId: "product-1", quantity: 1 }] });
+    expect(readGuestCart()?.items).toEqual([]);
+
+    await user.type(screen.getByLabelText("Phone number"), "+123456789");
+    await user.type(screen.getByLabelText("Address line 1"), "1 Training Way");
+    await user.type(screen.getByLabelText("City"), "Turku");
+    await user.type(screen.getByLabelText("Postal code"), "20100");
+    await user.click(screen.getByRole("button", { name: "Place order" }));
+    await screen.findByRole("heading", { name: "Order order-1" });
+    expect(server.state.orders[0].items.map((item) => item.productId)).toEqual(["product-1"]);
   });
 
   it("refreshes cart quantity and removal from backend responses", async () => {

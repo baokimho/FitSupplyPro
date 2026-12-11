@@ -259,6 +259,59 @@ describe("cross-service purchase lifecycle through api-gateway", () => {
     await requestJson("PATCH", `/order/orders/${order.id}/cancel`, { token: customerSession.accessToken });
   });
 
+  it("merges guest SKUs through Gateway once and checks out the merged cart", async () => {
+    const suffix = `merge-${Date.now()}`;
+    const existing = await createCatalog(adminSession.accessToken, `${suffix}-existing`);
+    const guestOnly = await createCatalog(adminSession.accessToken, `${suffix}-guest`);
+    const token = customerSession.accessToken;
+    const items = [{ productId: existing, quantity: 2 }, { productId: guestOnly, quantity: 1 }];
+    const headers = { "Idempotency-Key": suffix };
+    const merge = { token, headers, body: { items }, expected: 200 };
+    type Cart = { items: Array<{ id: string; productId: string; quantity: number }> };
+
+    await requestJson("POST", "/cart/items", { token, body: { productId: existing, quantity: 1 } });
+    await requestJson("POST", "/cart/merge", { headers, body: { items }, expected: 401 });
+    const rejectedKey = `rejected-${suffix}`;
+    const rejectedMerge = { ...merge, headers: { "Idempotency-Key": rejectedKey }, expected: 400 };
+    await requestJson("PATCH", `/catalog/products/${guestOnly}/unpublish`, { token: adminSession.accessToken });
+    const rejection = await requestJson("POST", "/cart/merge", rejectedMerge);
+    expect(rejection).toMatchObject({
+      error: { code: "CART_MERGE_REJECTED", details: { idempotencyKey: rejectedKey, productId: guestOnly } },
+    });
+    await requestJson("PATCH", `/catalog/products/${guestOnly}/publish`, { token: adminSession.accessToken });
+    expect(await requestJson("POST", "/cart/merge", rejectedMerge)).toMatchObject(rejection);
+    expect((await requestJson<Cart>("GET", "/cart", { token })).items).toEqual([
+      expect.objectContaining({ productId: existing, quantity: 1 }),
+    ]);
+
+    const [cart, replay] = await Promise.all([
+      requestJson<Cart>("POST", "/cart/merge", merge),
+      requestJson<Cart>("POST", "/cart/merge", merge),
+    ]);
+    const merged = [{ productId: existing, quantity: 3 }, { productId: guestOnly, quantity: 1 }];
+    expect(cart.items).toHaveLength(merged.length);
+    expect(cart.items).toEqual(expect.arrayContaining(merged.map((item) => expect.objectContaining(item))));
+    expect(replay).toEqual(cart);
+    await requestJson("POST", "/cart/merge", {
+      ...merge, body: { items: [{ productId: existing, quantity: 1 }] }, expected: 409,
+    });
+
+    const order = await requestJson<{ id: string; totalAmount: number; items: Array<{ productId: string; quantity: number }> }>(
+      "POST", "/order/orders/checkout", {
+        token, headers: { "Idempotency-Key": `checkout-${suffix}` },
+        body: {
+          cartItemIds: cart.items.map((item) => item.id),
+          delivery: { recipientName: "Guest Cart Buyer", contactPhone: "+358401234567", addressLine1: "Street 1", city: "Helsinki", postalCode: "00100", countryCode: "FI" },
+        },
+      },
+    );
+    expect(order.totalAmount).toBe(50);
+    expect(order.items).toHaveLength(merged.length);
+    expect(order.items).toEqual(expect.arrayContaining(merged.map((item) => expect.objectContaining(item))));
+    expect((await requestJson<Cart>("POST", "/cart/merge", merge)).items).toEqual([]);
+    await requestJson("PATCH", `/order/orders/${order.id}/cancel`, { token });
+  }, 30000);
+
   it("sync checkout and lifecycle continue during Notification outage; email resumes after restart", async () => {
     const compose = ["compose", "-p", "fitsupply-e2e", "-f", "docker-compose.test.yml"];
     const suffix = `notification-outage-${Date.now()}`;

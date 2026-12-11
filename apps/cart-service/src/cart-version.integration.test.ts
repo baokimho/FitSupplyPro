@@ -13,6 +13,7 @@ let app: express.Express;
 let price = "10.00";
 let published = true;
 let missing = false;
+let discontinuedProductId: string | null = null;
 const secret = "fitsupply_test_internal_secret";
 const logger = createLogger({ service: "cart-service", environment: "test", level: "silent" });
 
@@ -33,9 +34,13 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  price = "10.00"; published = true; missing = false;
-  vi.stubGlobal("fetch", vi.fn(async (url: string) => missing ? new Response("{}", { status: 404 }) : new Response(JSON.stringify({ success: true,
-    data: { id: decodeURIComponent(url.split("/").slice(-1)[0]), name: "Current Catalog name", price, isPublished: published, images: [] } }))));
+  price = "10.00"; published = true; missing = false; discontinuedProductId = null;
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    if (missing) return new Response("{}", { status: 404 });
+    const id = decodeURIComponent(url.split("/").slice(-1)[0]);
+    return new Response(JSON.stringify({ success: true,
+      data: { id, name: "Current Catalog name", price, isPublished: published && id !== discontinuedProductId, images: [] } }));
+  }));
   await cleanupDatabase("cart_test_db", databaseUrl, {
     async execute(sql) {
       await prisma.$executeRawUnsafe(sql);
@@ -222,4 +227,162 @@ it("malformed or mismatched Catalog responses map to safe 503 with no persistenc
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ data: { id: "different", price: "secret" } }))));
   await expect(service.addCartItemService("owner", { productId: "product", quantity: 1 })).rejects.toMatchObject({ status: 503, message: "Catalog service unavailable", details: undefined });
   expect(await prisma.cart.count()).toBe(0);
+});
+
+describe("guest cart merge", () => {
+  const product = { productId: "product-1", quantity: 2 };
+  const merge = (key: string, userId = "user-1") => request(app).post("/merge")
+    .set("x-internal-secret", secret).set("x-user-id", userId).set("Idempotency-Key", key);
+
+  it("requires trusted identity and a valid key and accepts empty carts as no-ops", async () => {
+    await request(app).post("/merge").set("x-user-id", "user-1").send({ items: [] }).expect(403);
+    await request(app).post("/merge").set("x-internal-secret", secret).send({ items: [] }).expect(401);
+    await request(app).post("/merge").set("x-internal-secret", secret).set("x-user-id", "user-1")
+      .send({ items: [] }).expect(400);
+    await merge("bad key").send({ items: [] }).expect(400);
+    await merge("too-many").send({ items: Array.from({ length: 101 }, () => product) }).expect(400);
+    const empty = await merge("empty").send({ items: [] }).expect(200);
+    expect(empty.body).toMatchObject({ id: null, userId: "user-1", items: [], totalItems: 0 });
+    expect(await prisma.cart.count()).toBe(0);
+    expect(fetch).not.toHaveBeenCalled();
+    const cart = await service.addCartItemService("user-1", product);
+    const replay = await merge("empty").send({ items: [] }).expect(200);
+    expect(replay.body).toMatchObject({ version: cart.version, totalItems: 2 });
+    await merge("empty").send({ items: [product] }).expect(409);
+    const otherUser = await merge("empty", "user-2").send({ items: [product] }).expect(200);
+    expect(otherUser.body).toMatchObject({ userId: "user-2", totalItems: 2 });
+  });
+
+  it("adds distinct and overlapping SKUs with fresh snapshots and returns current cart on replay", async () => {
+    const cart = await createCart();
+    price = "20.00";
+    const newItem = { productId: "product-3", quantity: 2 };
+    const payload = { items: [product, newItem, { ...product, quantity: 1 }] };
+    const merged = await merge("lost-response").send(payload).expect(200);
+    expect(merged.body).toMatchObject({ version: 3, totalItems: 8 });
+    expect(merged.body.items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ productId: "product-1", quantity: 5, unitPrice: 20, name: "Current Catalog name" }),
+      expect.objectContaining({ productId: "product-2", quantity: 1, unitPrice: 12 }),
+      expect.objectContaining({ productId: "product-3", quantity: 2, unitPrice: 20 }),
+    ]));
+    expect(await prisma.cartMergeReceipt.count()).toBe(1);
+
+    const changed = await service.updateCartItemService("user-1", cart.items[0].id, { quantity: 7 });
+    const catalogCalls = vi.mocked(fetch).mock.calls.length;
+    missing = true;
+    const replay = await merge("lost-response").send({ items: [newItem, { ...product, quantity: 3 }] }).expect(200);
+    expect(replay.body).toMatchObject({ version: changed.version, totalItems: 10 });
+    await merge("lost-response").send({ items: [newItem, product] }).expect(409);
+    expect(fetch).toHaveBeenCalledTimes(catalogCalls);
+    expect(await getCartVersion(cart.id)).toBe(4);
+  });
+
+  it("serializes competing merges that both fetched Catalog before either transaction can commit", async () => {
+    let release!: () => void;
+    const barrier = new Promise<void>((resolve) => { release = resolve; });
+    const catalog = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (...args) => {
+      await barrier;
+      return catalog(...args);
+    });
+    const requests = Promise.all([
+      service.mergeCartService("user-1", "same-key", { items: [product] }),
+      service.mergeCartService("user-1", "same-key", { items: [product] }),
+    ]);
+    try {
+      await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    } finally {
+      release();
+      const results = await requests;
+      expect(results.every((response) => response.totalItems === 2 && response.version === 2)).toBe(true);
+    }
+    expect(await prisma.cartMergeReceipt.count()).toBe(1);
+    expect(await prisma.cartItem.findFirstOrThrow()).toMatchObject({ quantity: 2 });
+
+    await Promise.all([
+      service.mergeCartService("user-1", "another-key", { items: [product] }),
+      service.mergeCartService("user-1", "third-key", { items: [product] }),
+    ]);
+    expect(await service.getUserCartOrEmpty("user-1")).toMatchObject({ version: 4, totalItems: 6 });
+  });
+
+  it("commits a rejection that prevents a delayed merge with a previously published snapshot", async () => {
+    const cart = await createCart();
+    price = "20.00";
+    const input = { items: [product, { productId: "stopped", quantity: 1 }] };
+    let captured!: () => void;
+    let release!: () => void;
+    const capturedSnapshot = new Promise<void>((resolve) => { captured = resolve; });
+    const resume = new Promise<void>((resolve) => { release = resolve; });
+    const catalog = vi.mocked(fetch).getMockImplementation()!;
+    let held = false;
+    vi.mocked(fetch).mockImplementation(async (...args) => {
+      const response = await catalog(...args);
+      if (!held && String(args[0]).endsWith("/stopped")) {
+        held = true;
+        captured();
+        await resume;
+      }
+      return response;
+    });
+    const late = merge("catalog-failure").send(input).then((response) => response);
+    const rejection = {
+      code: "CART_MERGE_REJECTED",
+      message: "Product is not published",
+      details: { idempotencyKey: "catalog-failure", productId: "stopped" },
+    };
+    await capturedSnapshot;
+    try {
+      discontinuedProductId = "stopped";
+      const failure = await merge("catalog-failure").send(input).expect(400);
+      expect(failure.body.error).toMatchObject(rejection);
+      expect(await prisma.cartMergeReceipt.findFirstOrThrow()).toMatchObject({
+        userId: "user-1", idempotencyKey: "catalog-failure", rejection: "PRODUCT_UNPUBLISHED", rejectedProductId: "stopped",
+      });
+    } finally {
+      release();
+      const response = await late;
+      expect(response.status).toBe(400);
+      expect(response.body.error).toMatchObject(rejection);
+    }
+    expect(await service.getUserCartOrEmpty("user-1")).toMatchObject({
+      version: 2, totalItems: 3, items: expect.arrayContaining([
+        expect.objectContaining({ productId: "product-1", quantity: 2, unitPrice: 10 }),
+      ]),
+    });
+    expect(await getCartVersion(cart.id)).toBe(2);
+    discontinuedProductId = null;
+    const catalogCalls = vi.mocked(fetch).mock.calls.length;
+    await merge("catalog-failure").send(input).expect(400);
+    await merge("catalog-failure").send({ items: [product] }).expect(409);
+    expect(fetch).toHaveBeenCalledTimes(catalogCalls);
+    const corrected = await merge("corrected-bag").send({ items: [product] }).expect(200);
+    expect(corrected.body).toMatchObject({ version: 3, totalItems: 5 });
+    expect(corrected.body.items.map((item: { productId: string }) => item.productId)).not.toContain("stopped");
+  });
+
+  it("records a terminal rejection without increments when an account quantity would overflow", async () => {
+    const cart = await service.addCartItemService("user-1", { productId: "product-2", quantity: 2_147_483_647 });
+    await merge("quantity-overflow").send({ items: [product, { productId: "product-2", quantity: 1 }] }).expect(400);
+    expect(await service.getUserCartOrEmpty("user-1")).toMatchObject({
+      version: cart.version, items: [expect.objectContaining({ productId: "product-2", quantity: 2_147_483_647 })],
+    });
+    expect(await prisma.cartMergeReceipt.findFirstOrThrow()).toMatchObject({
+      idempotencyKey: "quantity-overflow", rejection: "QUANTITY_OVERFLOW", rejectedProductId: "product-2",
+    });
+  });
+
+  it("leaves a transient Catalog failure retryable and finalizes a missing product with 404", async () => {
+    vi.mocked(fetch).mockImplementation(async () => new Response("{}", { status: 503 }));
+    const input = { items: [product] };
+    await merge("catalog-unavailable").send(input).expect(503);
+    expect(await prisma.cartMergeReceipt.count()).toBe(0);
+    vi.mocked(fetch).mockResolvedValue(new Response("{}", { status: 404 }));
+    const rejected = await merge("catalog-unavailable").send(input).expect(404);
+    expect(rejected.body.error).toMatchObject({
+      code: "CART_MERGE_REJECTED", details: { idempotencyKey: "catalog-unavailable", productId: product.productId },
+    });
+    expect(await prisma.cartMergeReceipt.findFirstOrThrow()).toMatchObject({ rejection: "PRODUCT_MISSING" });
+    expect(await prisma.cart.count()).toBe(0);
+  });
 });

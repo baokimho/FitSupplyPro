@@ -135,6 +135,15 @@ exports.Prisma.CartCheckoutRemovalScalarFieldEnum = {
   createdAt: 'createdAt'
 };
 
+exports.Prisma.CartMergeReceiptScalarFieldEnum = {
+  userId: 'userId',
+  idempotencyKey: 'idempotencyKey',
+  fingerprint: 'fingerprint',
+  rejection: 'rejection',
+  rejectedProductId: 'rejectedProductId',
+  createdAt: 'createdAt'
+};
+
 exports.Prisma.CartItemScalarFieldEnum = {
   id: 'id',
   cartId: 'cartId',
@@ -161,11 +170,16 @@ exports.Prisma.NullsOrder = {
   first: 'first',
   last: 'last'
 };
-
+exports.CartMergeRejection = exports.$Enums.CartMergeRejection = {
+  PRODUCT_MISSING: 'PRODUCT_MISSING',
+  PRODUCT_UNPUBLISHED: 'PRODUCT_UNPUBLISHED',
+  QUANTITY_OVERFLOW: 'QUANTITY_OVERFLOW'
+};
 
 exports.Prisma.ModelName = {
   Cart: 'Cart',
   CartCheckoutRemoval: 'CartCheckoutRemoval',
+  CartMergeReceipt: 'CartMergeReceipt',
   CartItem: 'CartItem'
 };
 
