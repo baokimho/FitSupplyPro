@@ -127,3 +127,13 @@ A task is done only when all relevant items below are satisfied:
 5. Docker E2E passes if change affects cross-service behavior.
 6. Git diff reviewed for unrelated changes.
 7. Final report includes commands run and results.
+
+## Graphify Navigation
+
+- For codebase questions, start with a narrow Graphify query for the relevant feature or service. Trivial single-file edits do not need a graph query.
+- Use `graphify query`, `explain`, `path`, or `affected` as appropriate, then inspect only identified source files and necessary surrounding code.
+- Source code is authoritative for current behavior. Approved architecture documentation and roadmap decisions are authoritative for intended behavior.
+- Treat inferred graph relationships as leads, not verified facts. If graph coverage is incomplete, inspect source directly.
+- After a coherent code change, run `graphify update .` once. Avoid repeated full extraction, broad repository searches, and report dumps.
+- Do not run paid extraction or semantic rebuilds without explicit authorization.
+- Give subagents that explore code the same query-first guidance.

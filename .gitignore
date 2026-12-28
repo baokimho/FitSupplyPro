@@ -8,4 +8,5 @@ coverage/
 reports/
 reports-docker.log
 .release-state/
+graphify-out/
 

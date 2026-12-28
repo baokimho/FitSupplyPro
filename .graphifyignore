@@ -1,0 +1,2 @@
+# Generated Prisma clients; keep prisma/schema.prisma and migrations.
+apps/*/src/generated/prisma/
