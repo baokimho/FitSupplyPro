@@ -290,8 +290,8 @@ describe("event-driven HTTP checkout", () => {
       killed = true;
       expect(scalar("order_test_db", `SELECT count(*) FROM "OutboxEvent" WHERE "payload"::jsonb->'data'->>'orderId'='${order.id}' AND "publishedAt" IS NULL`)).toBe(1);
     } finally {
-      execFileSync("docker", [...compose, "start", "--wait", "--wait-timeout", "60", "rabbitmq-test"], { stdio: "pipe" });
-      if (killed) execFileSync("docker", [...compose, "start", "--wait", "--wait-timeout", "60", "order-service"], { stdio: "pipe" });
+      execFileSync("docker", [...compose, "up", "-d", "--no-recreate", "--no-deps", "--wait", "--wait-timeout", "60", "rabbitmq-test"], { stdio: "pipe" });
+      if (killed) execFileSync("docker", [...compose, "up", "-d", "--no-recreate", "--no-deps", "--wait", "--wait-timeout", "60", "order-service"], { stdio: "pipe" });
       await openAudit();
     }
     expect(execFileSync("docker", ["inspect", "--format", "{{.State.StartedAt}}", containerId], { encoding: "utf8" })).not.toBe(started);
