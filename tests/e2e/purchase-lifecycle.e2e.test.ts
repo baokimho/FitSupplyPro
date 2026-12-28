@@ -326,7 +326,7 @@ describe("cross-service purchase lifecycle through api-gateway", () => {
       expect(await requestJson("PATCH", `/order/orders/${order.id}/confirm`, { token: adminSession.accessToken })).toMatchObject({ status: "CONFIRMED" });
       expect(await requestJson("PATCH", `/order/orders/${order.id}/cancel`, { token: customerSession.accessToken })).toMatchObject({ status: "CANCELLED" });
     } finally {
-      execFileSync("docker", [...compose, "start", "--wait", "--wait-timeout", "60", "notification-service"], { timeout: 70000, stdio: "pipe" });
+      execFileSync("docker", [...compose, "up", "-d", "--no-recreate", "--no-deps", "--wait", "--wait-timeout", "60", "notification-service"], { timeout: 70000, stdio: "pipe" });
     }
     if (!orderId) throw new Error("Outage checkout did not complete");
     const completedOrderId = orderId;
@@ -620,8 +620,8 @@ describe("cross-service purchase lifecycle through api-gateway", () => {
       expect(sourceEventId).toMatch(/^[0-9a-f-]{36}$/);
       execFileSync("docker", [...compose, "kill", "-s", "SIGKILL", "shipping-service"], { timeout: 10000, stdio: "pipe" });
     } finally {
-      execFileSync("docker", [...compose, "start", "--wait", "--wait-timeout", "30", "rabbitmq-test"], { timeout: 40000, stdio: "pipe" });
-      execFileSync("docker", [...compose, "start", "--wait", "--wait-timeout", "30", "shipping-service"], { timeout: 40000, stdio: "pipe" });
+      execFileSync("docker", [...compose, "up", "-d", "--no-recreate", "--no-deps", "--wait", "--wait-timeout", "30", "rabbitmq-test"], { timeout: 40000, stdio: "pipe" });
+      execFileSync("docker", [...compose, "up", "-d", "--no-recreate", "--no-deps", "--wait", "--wait-timeout", "30", "shipping-service"], { timeout: 40000, stdio: "pipe" });
     }
     expect(execFileSync("docker", ["inspect", "--format", "{{.State.StartedAt}}", containerId], { encoding: "utf8", timeout: 10000 })).not.toBe(startedAt);
     await requestJson("PATCH", `/shipping/shipments/${shipment.id}/status`, { token: adminSession.accessToken, body: { status: "SHIPPED", trackingNumber: suffix } });

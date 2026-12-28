@@ -114,4 +114,8 @@ Official-registry `npm audit` found zero runtime findings and 26 full-tree packa
 
 The three Moderate entries arise from two Vitest mock registration/redirect advisories. They affect development test tooling, not production images or migration jobs. CI runs tests locally without exposing Vitest's mock server to untrusted clients. Keep local Vitest servers private; update Vitest and coverage packages to patched compatible versions in a later dependency refresh. These findings remain below the existing `--audit-level=high` CI gate and do not violate its policy.
 
-GitHub-hosted CI for this revision remains pending until the authorized push and workflow run complete.
+GitHub-hosted CI run [#8](https://github.com/baokimho/FitSupplyPro/actions/runs/52339088579) for `bcf0a12` passed static, dependency/secret security, unit, integration, Docker runtime, and image security checks. E2E failed because the Ubuntu runner's Compose rejects `docker compose start --wait`; follow-on requests timed out after services stayed stopped.
+
+## Hosted Compose compatibility fix — 2026-12-29
+
+Three E2E fixture restarts now use `docker compose up -d --no-recreate --no-deps --wait --wait-timeout` to restart existing containers and wait for health. The hosted runner already supports `up --wait` for initial stack startup. In a clean temporary worktree, `npm ci --no-audit --no-fund`, `npm run lint`, and `npm run test:e2e -- --seed 21021` passed; E2E totals were 13 synchronous, 5 asynchronous success, and 3 asynchronous failure tests. Dependency files and security gates did not change. Phase 21 completion requires the follow-up hosted CI run for this fix to pass.
