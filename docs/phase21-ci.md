@@ -46,3 +46,58 @@ Windows host used Node 22.23.4, Docker Engine 29.8.0, Trivy 0.76.2, and vulnerab
 - Trivy image scan with CI severity and `--ignore-unfixed` policy: nine runtime images, zero findings after refreshing the public DB. The pinned Node base still lagged Alpine security fixes, so runtime stage applies `apk upgrade --no-cache` during build. Revisit that step when a clean pinned base is available.
 - Disposable integration, Docker-check, and E2E projects ended with zero containers and volumes. Earlier actionlint, lint, typecheck, build, unit, Compose config, and secret-scan checks passed; unchanged by the Dockerfile edit.
 - Supplementary offline Trivy lockfile scan found 51 fixable high/critical advisories across five lockfiles, including 23 in root lockfile. This does not establish `npm audit` results. Local `npm audit` remains blocked by automatic approval review because it sends private dependency metadata to `registry.npmjs.org`. No GitHub-hosted CI run executed for this commit.
+
+## Offline dependency advisory review
+
+Baseline before lockfile cleanup: the saved 2026-12-28 Trivy report at `D:\Fitsupply\.phase21-tmp\dependency-offline.json` contains 51 findings (45 high, 6 critical; 27 distinct advisory IDs). Counts below include repeated advisories in separate lockfiles. Lockfile `dev` and `devOptional` flags classify 13 findings as runtime (9 high, 4 critical) and 38 as development/optional (36 high, 2 critical).
+
+| Package | Findings | Scope and remediation |
+| --- | ---: | --- |
+| `body-parser` | 4 high | Runtime, four service locks. Update `2.2.2` to `2.4.0` or newer through Express lock resolution. |
+| `follow-redirects` | 3 high | Runtime, API gateway lock. Update `1.16.0` to `1.16.2` or newer through `http-proxy`. |
+| `http-proxy-middleware` | 2 high | Runtime, API gateway lock. Update `3.0.5` to `3.0.11` or newer. |
+| `proxy-addr` | 4 critical | Runtime, four service locks. Update `2.0.7` to `2.0.8` or newer through Express lock resolution. |
+| `brace-expansion` | 8 high | Development, root lock. Update `1.1.15` to `1.1.20` and nested `5.0.8` to `5.0.11` or newer through `minimatch`. |
+| `cross-spawn` | 4 high, 2 critical | Development/optional, root and auth locks. Update `7.0.6` to `7.1.1` or newer through ESLint/`foreground-child`. |
+| `deepmerge-ts` | 2 high | Development/optional Prisma tooling, root and auth locks. Fixed release starts at `8.0.0`; seek a compatible Prisma update or test an override. |
+| `effect` | 2 high | Development/optional Prisma tooling, root and auth locks. Fixed release starts at `3.22.1`; Prisma config pins `3.20.0`, so seek a compatible Prisma update or test an override. |
+| `fast-uri` | 14 high | Development/optional, root and auth locks. Update `3.1.2` to `3.1.7` or newer through `ajv`. |
+| `hono` | 2 high | Development/optional Prisma tooling, root and auth locks. Update to `4.12.25` or newer through `@prisma/dev`. |
+| `mysql2` | 4 high | Development/optional Prisma tooling, root and auth locks. Update `3.15.3` to `3.25.0` or newer; Prisma pins it, so seek a compatible Prisma update or test an override. |
+
+The root lock resolves fixed runtime versions: `body-parser@2.4.0`, `follow-redirects@1.16.3`, `http-proxy-middleware@3.0.11`, and `proxy-addr@2.0.8`. Docker and root `npm ci` use this lock. Each of the four service locks disagreed with its current manifest (4–8 dependency entries), including missing `@shared/utils` workspace dependencies; standalone service `npm ci` was not reproducible. Removed these redundant locks rather than maintaining two conflicting dependency trees. All 11 workspace manifest entries match the root lock, and offline root `npm ci` and `npm ls --all --json --offline` pass.
+
+The final offline Trivy scan with the 2026-12-28 DB finds **zero runtime** and **23 development/optional** fixable findings in the root lock (22 high, 1 critical; seven packages). The 28 removed findings came solely from obsolete service locks. No package version or runtime image changed. Fixed development releases are absent from both local npm caches, so a reproducible root lock update cannot be completed without approved package retrieval. Residual exposure is limited as follows:
+
+| Package | Remaining | Exposure and interim mitigation |
+| --- | ---: | --- |
+| `brace-expansion` | 8 high | ESLint/`minimatch` development tooling. Do not feed untrusted glob patterns to local tooling. |
+| `cross-spawn` | 2 high, 1 critical | ESLint/`foreground-child` development tooling. Critical command injection affects Windows batch spawning; CI and migration jobs run on Linux. Use trusted scripts and arguments on Windows. |
+| `deepmerge-ts` | 1 high | Prisma config tooling. Merge only checked-in configuration; fixed `8.0.0` requires compatibility review. |
+| `effect` | 1 high | Prisma config tooling. Do not compile untrusted template literal schemas; Prisma pins affected version. |
+| `fast-uri` | 7 high | `ajv` development/optional tree. Do not validate untrusted URLs through this tooling path. |
+| `hono` | 1 high | `@prisma/dev` tooling. Do not expose its development server; it is absent from runtime images. |
+| `mysql2` | 2 high | Prisma CLI tooling. Project uses PostgreSQL; do not configure MySQL connections or credentials. Prisma pins affected version. |
+
+These mitigations bound local exposure; they do not resolve the advisories. When approved to retrieve dependency metadata and packages, update compatible transitive releases, evaluate a compatible Prisma release or tested overrides for pinned packages, regenerate the root lock, run `npm ci`, rescan, and rerun both npm audits. Do not use `--force`, exclusions, or a lower security gate. The full-lockfile CI audit may fail until then; its result is unverified.
+
+## Final local verification — 2026-12-28
+
+- `npm ci --offline --no-audit --no-fund`: passed, 544 packages. Offline Prisma generation initially lacked the Windows schema engine; restored the matching cached `7.8.0` binary under ignored `node_modules`, then generated eight clients successfully. No tracked generated code changed.
+- `npm run lint`, `npm run build --workspace @shared/utils`, `npm run typecheck`, `npm run build`: passed.
+- `npm run test:unit -- --seed 21021`: passed, 72 files across 11 workspaces.
+- `npm run test:integration -- --seed 21021`: passed, 19 files / 365 tests; disposable database and broker removed.
+- `npm run test:docker`: passed, seven checks. `npm run test:e2e -- --seed 21021`: passed, 21 tests in three modes.
+- `actionlint -color`: passed. Offline Trivy secret scan: zero secrets. Offline Trivy scan of nine verified runtime images: zero fixable high/critical findings. Offline lockfile scan: 23 development/optional findings; runtime-only scan: zero. All three disposable Compose projects ended with zero containers and volumes.
+- Root lock/manifest comparison: zero mismatches across 11 workspaces. `npm ls --all --json --offline`: zero problems. `git diff --check`: passed.
+
+Offline scan commands used `TRIVY_CACHE_DIR=D:\Fitsupply\.phase21-tmp\trivy-cache` and the saved DB:
+
+```sh
+trivy fs --scanners secret --offline-scan --skip-db-update --skip-dirs .git --skip-dirs node_modules --skip-dirs graphify-out --exit-code 10 --format json --output phase21-final-secrets.json .
+trivy fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --offline-scan --skip-db-update --skip-dirs .git --skip-dirs node_modules --skip-dirs graphify-out --format json --output phase21-final-dependency.json .
+trivy fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --include-dev-deps --offline-scan --skip-db-update --skip-dirs .git --skip-dirs node_modules --skip-dirs graphify-out --format json --output phase21-final-dependency.json .
+trivy image --image-src docker --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 10 --offline-scan --skip-db-update --format json --output "$service.json" "$image" # repeated for nine images
+```
+
+Local verification used Node `22.23.4`, Trivy `0.76.2`, and its saved 2026-12-28 DB. `npm audit` was not run: it transmits private dependency metadata and lacks authorization. GitHub-hosted CI for the final local revision has not run; no push was authorized. **Phase 21 remains PARTIAL** until dependency audit and hosted CI gates pass.
