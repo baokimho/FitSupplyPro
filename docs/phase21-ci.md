@@ -79,7 +79,7 @@ The final offline Trivy scan with the 2026-12-28 DB finds **zero runtime** and *
 | `hono` | 1 high | `@prisma/dev` tooling. Do not expose its development server; it is absent from runtime images. |
 | `mysql2` | 2 high | Prisma CLI tooling. Project uses PostgreSQL; do not configure MySQL connections or credentials. Prisma pins affected version. |
 
-These mitigations bound local exposure; they do not resolve the advisories. When approved to retrieve dependency metadata and packages, update compatible transitive releases, evaluate a compatible Prisma release or tested overrides for pinned packages, regenerate the root lock, run `npm ci`, rescan, and rerun both npm audits. Do not use `--force`, exclusions, or a lower security gate. The full-lockfile CI audit may fail until then; its result is unverified.
+These mitigations bounded exposure at commit `8eae7b0`; they did not resolve the advisories. Compatible updates and the full-lockfile audit are verified below.
 
 ## Final local verification — 2026-12-28
 
@@ -100,4 +100,18 @@ trivy fs --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --include-dev
 trivy image --image-src docker --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 10 --offline-scan --skip-db-update --format json --output "$service.json" "$image" # repeated for nine images
 ```
 
-Local verification used Node `22.23.4`, Trivy `0.76.2`, and its saved 2026-12-28 DB. `npm audit` was not run: it transmits private dependency metadata and lacks authorization. GitHub-hosted CI for the final local revision has not run; no push was authorized. **Phase 21 remains PARTIAL** until dependency audit and hosted CI gates pass.
+Local verification used Node `22.23.4`, Trivy `0.76.2`, and its saved 2026-12-28 DB. At commit `8eae7b0`, npm registry access and push were not authorized. Final results follow.
+
+## Final dependency remediation and local checks — 2026-12-28
+
+Official-registry `npm audit` found zero runtime findings and 26 full-tree package entries (8 high, 1 critical) before remediation. Non-force `npm audit fix` updated compatible locked packages, including Prisma `7.8.0` to `7.10.1`, `cross-spawn` to `7.1.2`, `fast-uri` to `3.1.9`, and `deepmerge-ts` to `8.0.2`. A targeted update resolved `brace-expansion` to `1.1.22` and nested `5.1.6`. Prisma 7 pins vulnerable versions of `effect` and `mysql2`; root overrides resolve them to compatible `3.22.1` and `3.25.0`. No direct dependency major version changed, no `--force` was used, and security gates were unchanged.
+
+- `npm audit --registry=https://registry.npmjs.org/ --omit=dev --omit=optional --audit-level=high --json`: pass; zero findings.
+- `npm audit --registry=https://registry.npmjs.org/ --audit-level=high --json`: pass; zero high/critical, three moderate development entries (`vitest`, `@vitest/coverage-v8`, `@vitest/mocker`).
+- Offline Trivy lockfile scan with saved 2026-12-28 DB, `--include-dev-deps --severity HIGH,CRITICAL --ignore-unfixed`: zero findings.
+- Fresh temporary worktree: `npm ci --no-audit --no-fund` passed (593 packages). Windows left one empty unused Linux optional-binding directory after install; removing that directory made `npm ls --all --json` pass with zero problems. Eight Prisma clients generated. `npm run lint`, shared build, `npm run typecheck`, `npm run build`, `npm run test:unit -- --seed 21021`, and `npm run test:integration -- --seed 21021` passed (19 integration files / 365 tests).
+- `npm run test:docker`: seven checks passed. `npm run test:e2e -- --seed 21021`: 21 tests passed. Nine rebuilt runtime images scanned with Trivy's saved DB and CI's High/Critical, `--ignore-unfixed` policy: zero findings. Prior actionlint and secret-scan results remain valid; those files did not change.
+
+The three Moderate entries arise from two Vitest mock registration/redirect advisories. They affect development test tooling, not production images or migration jobs. CI runs tests locally without exposing Vitest's mock server to untrusted clients. Keep local Vitest servers private; update Vitest and coverage packages to patched compatible versions in a later dependency refresh. These findings remain below the existing `--audit-level=high` CI gate and do not violate its policy.
+
+GitHub-hosted CI for this revision remains pending until the authorized push and workflow run complete.
